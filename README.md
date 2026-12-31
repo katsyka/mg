@@ -17,11 +17,12 @@ A small, statically typed systems and full-stack language that compiles directly
 git clone https://github.com/katsyka/mg.git
 cd mg
 make
+sudo make install
 
-./mg examples/hello.mg
-./mg check --llm examples/core_demo.mg
-./mg outline examples/web_demo.mg
-./mg build examples/core_demo.mg -o app
+mg examples/hello.mg
+mg check --llm examples/core_demo.mg
+mg outline examples/web_demo.mg
+mg build examples/core_demo.mg -o app
 ```
 
 ## Examples
