@@ -1476,13 +1476,23 @@ static void emit_runtime(FILE *out, bool with_http, bool with_cave, bool with_se
           "#include <stdbool.h>\n"
           "#include <string.h>\n", out);
     if (with_http || with_cave) {
-        fputs("#include <unistd.h>\n"
-              "#include <sys/wait.h>\n", out);
+        fputs("#ifndef _WIN32\n"
+              "#include <unistd.h>\n"
+              "#include <sys/wait.h>\n"
+              "#endif\n", out);
     }
     if (with_server) {
-        fputs("#include <unistd.h>\n"
+        fputs("#ifdef _WIN32\n"
+              "#include <winsock2.h>\n"
+              "#include <ws2tcpip.h>\n"
+              "#include <stdint.h>\n"
+              "#define mg_close_sock closesocket\n"
+              "#else\n"
+              "#include <unistd.h>\n"
               "#include <sys/socket.h>\n"
-              "#include <netinet/in.h>\n", out);
+              "#include <netinet/in.h>\n"
+              "#define mg_close_sock close\n"
+              "#endif\n", out);
     }
     fputs("\nstatic bool mg_str_eq(const char *a, const char *b) { return strcmp(a, b) == 0; }\n"
           "static const char *mg_str_cat(const char *a, const char *b) {\n"
@@ -1588,8 +1598,38 @@ static void emit_runtime(FILE *out, bool with_http, bool with_cave, bool with_se
           "    FILE *f = fopen(path, \"ab\"); if (!f) return; fwrite(data, 1, strlen(data), f); fclose(f);\n"
           "}\n\n", out);
 
+    if (with_http || with_cave) {
+        fputs("#ifdef _WIN32\n"
+              "static char *mg_win_quote(const char *s) {\n"
+              "    size_t n = strlen(s); char *r = malloc(n * 2 + 3); size_t j = 0;\n"
+              "    r[j++] = '\"';\n"
+              "    for (size_t i = 0; i < n; i++) { if (s[i] == '\"') r[j++] = '\\\\'; r[j++] = s[i]; }\n"
+              "    r[j++] = '\"'; r[j] = '\\0'; return r;\n"
+              "}\n"
+              "static const char *mg_win_popen(const char *cmd) {\n"
+              "    FILE *p = _popen(cmd, \"rb\"); if (!p) return \"\";\n"
+              "    size_t cap = 4096, len = 0; char *buf = malloc(cap);\n"
+              "    for (;;) {\n"
+              "        if (len + 1024 > cap) { cap *= 2; buf = realloc(buf, cap); }\n"
+              "        size_t n = fread(buf + len, 1, cap - len - 1, p);\n"
+              "        if (n == 0) break;\n"
+              "        len += n;\n"
+              "    }\n"
+              "    _pclose(p); buf[len] = '\\0'; return buf;\n"
+              "}\n"
+              "#endif\n\n", out);
+    }
+
     if (with_cave) {
-        fputs("static const char *mg_cave_exec(const char *db, const char *sql) {\n"
+        fputs("#ifdef _WIN32\n"
+              "static const char *mg_cave_exec(const char *db, const char *sql) {\n"
+              "    char *qd = mg_win_quote(db), *qs = mg_win_quote(sql);\n"
+              "    size_t cap = strlen(qd) + strlen(qs) + 32; char *cmd = malloc(cap);\n"
+              "    snprintf(cmd, cap, \"sqlite3 %s %s\", qd, qs);\n"
+              "    const char *r = mg_win_popen(cmd); free(qd); free(qs); free(cmd); return r;\n"
+              "}\n"
+              "#else\n"
+              "static const char *mg_cave_exec(const char *db, const char *sql) {\n"
               "    int fds[2]; if (pipe(fds) != 0) return \"\";\n"
               "    pid_t pid = fork();\n"
               "    if (pid == 0) { close(fds[0]); dup2(fds[1], STDOUT_FILENO); close(fds[1]);\n"
@@ -1605,6 +1645,7 @@ static void emit_runtime(FILE *out, bool with_http, bool with_cave, bool with_se
               "    }\n"
               "    close(fds[0]); waitpid(pid, NULL, 0); buf[len] = '\\0'; return buf;\n"
               "}\n"
+              "#endif\n"
               "static MgList_text mg_cave_query(const char *db, const char *sql) {\n"
               "    const char *raw = mg_cave_exec(db, sql); MgList_text out = {0};\n"
               "    const char *p = raw;\n"
@@ -1630,7 +1671,20 @@ static void emit_runtime(FILE *out, bool with_http, bool with_cave, bool with_se
     }
 
     if (with_http) {
-        fputs("static const char *mg_run_curl(char *const argv[]) {\n"
+        fputs("#ifdef _WIN32\n"
+              "static const char *mg_http_get(const char *url) {\n"
+              "    char *qu = mg_win_quote(url); size_t cap = strlen(qu) + 32;\n"
+              "    char *cmd = malloc(cap); snprintf(cmd, cap, \"curl.exe -sL %s\", qu);\n"
+              "    const char *r = mg_win_popen(cmd); free(qu); free(cmd); return r;\n"
+              "}\n"
+              "static const char *mg_http_post(const char *url, const char *body) {\n"
+              "    char *qu = mg_win_quote(url), *qb = mg_win_quote(body);\n"
+              "    size_t cap = strlen(qu) + strlen(qb) + 80; char *cmd = malloc(cap);\n"
+              "    snprintf(cmd, cap, \"curl.exe -sL -X POST -H \\\"Content-Type: application/json\\\" -d %s %s\", qb, qu);\n"
+              "    const char *r = mg_win_popen(cmd); free(qu); free(qb); free(cmd); return r;\n"
+              "}\n"
+              "#else\n"
+              "static const char *mg_run_curl(char *const argv[]) {\n"
               "    int fds[2]; if (pipe(fds) != 0) return \"\";\n"
               "    pid_t pid = fork();\n"
               "    if (pid == 0) { close(fds[0]); dup2(fds[1], STDOUT_FILENO); close(fds[1]); execvp(\"curl\", argv); _exit(127); }\n"
@@ -1651,7 +1705,8 @@ static void emit_runtime(FILE *out, bool with_http, bool with_cave, bool with_se
               "static const char *mg_http_post(const char *url, const char *body) {\n"
               "    char *argv[] = { \"curl\", \"-sL\", \"-X\", \"POST\", \"-H\", \"Content-Type: application/json\", \"-d\", (char *)body, (char *)url, NULL };\n"
               "    return mg_run_curl(argv);\n"
-              "}\n\n", out);
+              "}\n"
+              "#endif\n\n", out);
     }
 
     if (with_server) {
@@ -1690,7 +1745,7 @@ static void emit_runtime(FILE *out, bool with_http, bool with_cave, bool with_se
               "static void mg_send(int fd, const char *ctype, const char *body) {\n"
               "    char hdr[512];\n"
               "    int hl = snprintf(hdr, sizeof(hdr), \"HTTP/1.1 200 OK\\r\\nContent-Type: %s\\r\\nContent-Length: %zu\\r\\nConnection: close\\r\\n\\r\\n\", ctype, strlen(body));\n"
-              "    ssize_t _w1 = write(fd, hdr, (size_t)hl); ssize_t _w2 = write(fd, body, strlen(body)); (void)_w1; (void)_w2;\n"
+              "    send(fd, hdr, (int)hl, 0); send(fd, body, (int)strlen(body), 0);\n"
               "}\n\n", out);
     }
 }
@@ -1876,16 +1931,19 @@ bool gen_c(const char *file, const char *src, size_t src_len,
 
         fprintf(out,
             "static void mg_serve(int port) {\n"
-            "    int sfd = socket(AF_INET, SOCK_STREAM, 0);\n"
-            "    int opt = 1; setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));\n"
+            "#ifdef _WIN32\n"
+            "    WSADATA _wsa; WSAStartup(MAKEWORD(2, 2), &_wsa);\n"
+            "#endif\n"
+            "    int sfd = (int)socket(AF_INET, SOCK_STREAM, 0);\n"
+            "    int opt = 1; setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, (const char *)&opt, sizeof(opt));\n"
             "    struct sockaddr_in addr = {0}; addr.sin_family = AF_INET; addr.sin_addr.s_addr = INADDR_ANY; addr.sin_port = htons((uint16_t)port);\n"
             "    if (bind(sfd, (struct sockaddr *)&addr, sizeof(addr)) != 0) { perror(\"bind\"); exit(1); }\n"
             "    listen(sfd, 16);\n"
             "    printf(\"mg listening on http://127.0.0.1:%%d\\n\", port); fflush(stdout);\n"
             "    for (;;) {\n"
-            "        int cfd = accept(sfd, NULL, NULL); if (cfd < 0) continue;\n"
-            "        char req[16384]; ssize_t n = read(cfd, req, sizeof(req) - 1);\n"
-            "        if (n <= 0) { close(cfd); continue; }\n"
+            "        int cfd = (int)accept(sfd, NULL, NULL); if (cfd < 0) continue;\n"
+            "        char req[16384]; int n = (int)recv(cfd, req, sizeof(req) - 1, 0);\n"
+            "        if (n <= 0) { mg_close_sock(cfd); continue; }\n"
             "        req[n] = '\\0';\n"
             "        const char *body = strstr(req, \"\\r\\n\\r\\n\"); body = body ? body + 4 : \"{}\";\n"
             "        if (strncmp(req, \"GET / \", 6) == 0) {\n"
@@ -1919,7 +1977,7 @@ bool gen_c(const char *file, const char *src, size_t src_len,
         fputs("        } else {\n"
               "            mg_send(cfd, \"text/plain\", \"not found\");\n"
               "        }\n"
-              "        close(cfd);\n"
+              "        mg_close_sock(cfd);\n"
               "    }\n"
               "}\n\n", out);
     }

@@ -1,8 +1,10 @@
 # Compiled binaries & objects
 mg
+mg.exe
 a.out
 *.o
 *.out
+*.exe
 
 # Logs, env, dbs & OS/editor junk
 *.log

@@ -13,6 +13,8 @@ A small, statically typed systems and full-stack language that compiles directly
 
 ## Quick Start
 
+### Linux / macOS / WSL
+
 ```bash
 git clone https://github.com/katsyka/mg.git
 cd mg
@@ -24,6 +26,19 @@ mg check --llm examples/core_demo.mg
 mg outline examples/web_demo.mg
 mg build examples/core_demo.mg -o app
 ```
+
+### Windows
+
+1. Install GCC once (if not installed): `winget install BrechtSanders.WinLibs.POSIX.UCRT` (and optionally `winget install SQLite.SQLite` for `herd "cave"`).
+2. Build and add `mg.exe` to your User `PATH`:
+
+```bat
+git clone https://github.com/katsyka/mg.git
+cd mg
+powershell -ExecutionPolicy Bypass -File install.ps1
+```
+
+Reopen your terminal and run `mg examples\hello.mg`.
 
 ## Examples
 

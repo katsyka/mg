@@ -44,7 +44,9 @@ static void dump_tokens(const char *file, const char *src, size_t len) {
 }
 
 static void resolve_rel_path(const char *base_file, const char *rel, char *out, size_t cap) {
-    const char *slash = strrchr(base_file, '/');
+    const char *s1 = strrchr(base_file, '/');
+    const char *s2 = strrchr(base_file, '\\');
+    const char *slash = (s1 && s2) ? (s1 > s2 ? s1 : s2) : (s1 ? s1 : s2);
     if (!slash) {
         snprintf(out, cap, "%s", rel);
     } else {
@@ -264,9 +266,19 @@ int main(int argc, char **argv) {
         return ok ? 0 : 1;
     }
 
-    FILE *out = fopen("/tmp/mg_out.c", "w");
+#ifdef _WIN32
+    const char *tmp = getenv("TEMP");
+    if (!tmp) tmp = ".";
+    char out_c[512], out_exe[512];
+    snprintf(out_c, sizeof(out_c), "%s\\mg_out.c", tmp);
+    snprintf(out_exe, sizeof(out_exe), "%s\\mg_out.exe", tmp);
+#else
+    const char *out_c = "/tmp/mg_out.c";
+#endif
+
+    FILE *out = fopen(out_c, "w");
     if (!out) {
-        fprintf(stderr, "could not write /tmp/mg_out.c\n");
+        fprintf(stderr, "could not write %s\n", out_c);
         arena_free(&arena);
         free(src);
         return 1;
@@ -277,14 +289,25 @@ int main(int argc, char **argv) {
     free(src);
     if (!ok) return 1;
 
-    char cmd[512];
+    char cmd[1200];
+#ifdef _WIN32
+    const char *target = (mode == MODE_BUILD) ? out_bin : out_exe;
+    snprintf(cmd, sizeof(cmd), "gcc -O2 \"%s\" -o \"%s\" -lws2_32", out_c, target);
+#else
     const char *target = (mode == MODE_BUILD) ? out_bin : "/tmp/mg_out";
-    snprintf(cmd, sizeof(cmd), "gcc -O2 /tmp/mg_out.c -o %s", target);
+    snprintf(cmd, sizeof(cmd), "gcc -O2 \"%s\" -o \"%s\"", out_c, target);
+#endif
     if (system(cmd) != 0) {
         fprintf(stderr, "slipped during C backend compilation\n");
         return 1;
     }
 
     if (mode == MODE_BUILD) return 0;
-    return system("/tmp/mg_out");
+#ifdef _WIN32
+    char run_cmd[600];
+    snprintf(run_cmd, sizeof(run_cmd), "\"%s\"", target);
+    return system(run_cmd);
+#else
+    return system(target);
+#endif
 }
