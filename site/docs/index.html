@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>mg — Field Manual</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="docs.css?v=1" />
+</head>
+<body>
+  <!-- Signature 1px white frame + edge fades -->
+  <div class="mg-frame" aria-hidden="true"></div>
+  <div class="frame-fade-top" aria-hidden="true"></div>
+  <div class="frame-fade-bottom" aria-hidden="true"></div>
+
+  <!-- Desktop Left Altitude Rail -->
+  <aside class="altitude-rail" aria-label="Manual navigation">
+    <div class="rail-top">
+      <a class="rail-back" href="/">← mg</a>
+      <span class="rail-elev" id="rail-elev">0m</span>
+    </div>
+
+    <div class="rail-body">
+      <svg class="ridge-svg" viewBox="0 0 26 236" aria-hidden="true">
+        <path class="ridge-base" d="M 4 228 L 11 196 L 6 164 L 16 130 L 9 96 L 19 60 L 13 30 L 22 6" />
+        <path class="ridge-progress" id="ridge-progress" d="M 4 228 L 11 196 L 6 164 L 16 130 L 9 96 L 19 60 L 13 30 L 22 6" />
+        <circle class="ridge-dot" id="ridge-dot" cx="4" cy="228" r="3" />
+      </svg>
+
+      <nav class="rail-nav">
+        <a class="rail-link active" href="#install" data-chapter="install">Install</a>
+        <a class="rail-link" href="#syntax" data-chapter="syntax">Syntax</a>
+        <a class="rail-link" href="#types" data-chapter="types">Types &amp; Stones</a>
+        <a class="rail-link" href="#control" data-chapter="control">Control Flow</a>
+        <a class="rail-link" href="#functions" data-chapter="functions">Functions</a>
+        <a class="rail-link" href="#fullstack" data-chapter="fullstack">beee.app</a>
+        <a class="rail-link" href="#builtins" data-chapter="builtins">Built-ins</a>
+        <a class="rail-link" href="#herds" data-chapter="herds">Herds &amp; cave</a>
+        <a class="rail-link" href="#cli" data-chapter="cli">CLI &amp; Agents</a>
+        <a class="rail-link" href="#ege" data-chapter="ege">EGE Recipes</a>
+        <a class="rail-link" href="#internals" data-chapter="internals">Compiler</a>
+      </nav>
+    </div>
+
+    <div class="rail-footer">
+      <div class="dialect-toggle" role="group" aria-label="Built-in naming dialect">
+        <span class="dialect-label">dialect</span>
+        <button class="txt-btn active" type="button" data-dialect-btn="standard" aria-pressed="true">standard</button>
+        <button class="txt-btn" type="button" data-dialect-btn="goat" aria-pressed="false">goat</button>
+      </div>
+      <button class="txt-btn rail-search-btn" type="button" data-open-search>
+        <span>search</span>
+        <span class="rail-kbd">/</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Mobile Top Bar & Drawer -->
+  <header class="mobile-bar">
+    <div class="mobile-bar-group">
+      <a class="mobile-back" href="/">← mg</a>
+      <button class="mobile-chapter-btn" id="mobile-chapter-btn" type="button" aria-expanded="false" aria-controls="mobile-drawer">
+        <span id="mobile-chapter-label">Install</span> ▾
+      </button>
+    </div>
+    <div class="mobile-bar-group">
+      <button class="mobile-action-btn" id="mobile-dialect-btn" type="button">standard</button>
+      <button class="mobile-action-btn" type="button" data-open-search>search</button>
+    </div>
+  </header>
+
+  <div class="mobile-drawer" id="mobile-drawer" aria-label="Chapter index">
+    <nav class="mobile-drawer-nav">
+      <a href="#install" data-chapter="install">Install &amp; Quick Start</a>
+      <a href="#syntax" data-chapter="syntax">Anatomy &amp; Syntax</a>
+      <a href="#types" data-chapter="types">Types, Lists &amp; Stones</a>
+      <a href="#control" data-chapter="control">Control Flow</a>
+      <a href="#functions" data-chapter="functions">Functions (fn, peak, valley)</a>
+      <a href="#fullstack" data-chapter="fullstack">Full-Stack Web (beee.app)</a>
+      <a href="#builtins" data-chapter="builtins">Built-ins &amp; Goat Aliases</a>
+      <a href="#herds" data-chapter="herds">Herds (Modules, HTTP, cave)</a>
+      <a href="#cli" data-chapter="cli">CLI, Diagnostics &amp; Agents</a>
+      <a href="#ege" data-chapter="ege">EGE &amp; Algorithm Cookbook</a>
+      <a href="#internals" data-chapter="internals">Compiler Architecture</a>
+    </nav>
+  </div>
+
+  <!-- Main Editorial Canvas -->
+  <main class="docs-main">
+    <!-- Hero Spread -->
+    <section class="docs-hero" aria-label="Mountain Goat Field Manual">
+      <div>
+        <h1 class="hero-title">FIELD<br />MANUAL</h1>
+        <p class="hero-desc">Mountain Goat (.mg) — C99-compiled scripts, full-stack web apps, and low-token AI agent code in one file.</p>
+        <button class="hero-search-trigger" type="button" data-open-search>
+          <span>/</span> press to search built-ins, syntax, or CLI
+        </button>
+      </div>
+      <figure class="goat-plate">
+        <img src="/assets/goat-wide.jpg" alt="Mountain goat standing in a pine clearing" />
+      </figure>
+    </section>
+
+    <!-- 1. Install & Quick Start -->
+    <section class="chapter" id="install" data-label="Install">
+      <h2 class="chapter-title">Install &amp; Quick Start</h2>
+      <p class="chapter-lead">Mountain Goat compiles itself with any C99 compiler and turns <code>.mg</code> files into native binaries via <code>gcc -O2</code>. Zero LLVM, zero runtime VM.</p>
+
+      <div class="spread">
+        <div class="prose">
+          <h3 class="subhead">Linux / macOS / WSL</h3>
+          <p>Clone the repository, build <code>mg</code>, and install it to <code>/usr/local/bin</code> so you can invoke <code>mg</code> from anywhere.</p>
+
+          <h3 class="subhead">Windows</h3>
+          <p>Install GCC once with WinLibs, then run <code>install.ps1</code> to compile <code>mg.exe</code> and add it to your User <code>PATH</code>. Install SQLite if you plan to use <code>herd "cave"</code>.</p>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>linux / macos</span>
+            <button class="copy-btn" type="button" data-copy-target="code-install-unix">copy</button>
+          </div>
+          <pre class="code-block" id="code-install-unix"><code>git clone https://github.com/katsyka/mg.git
+cd mg
+make &amp;&amp; sudo make install
+
+mg examples/hello.mg
+mg build examples/hello.mg -o hello</code></pre>
+
+          <div class="code-head">
+            <span>windows powershell</span>
+            <button class="copy-btn" type="button" data-copy-target="code-install-win">copy</button>
+          </div>
+          <pre class="code-block" id="code-install-win"><code>winget install BrechtSanders.WinLibs.POSIX.UCRT
+winget install SQLite.SQLite
+
+git clone https://github.com/katsyka/mg.git
+cd mg
+powershell -ExecutionPolicy Bypass -File install.ps1</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Anatomy & Syntax -->
+    <section class="chapter" id="syntax" data-label="Syntax">
+      <h2 class="chapter-title">Anatomy &amp; Syntax</h2>
+      <p class="chapter-lead">Every <code>.mg</code> file opens with <code>beee "project-name"</code> on line 1, followed by optional <code>herd</code> imports. Statements end on newlines—never semicolons.</p>
+
+      <div class="spread">
+        <div class="prose">
+          <p>Comments start with <code>//</code> and run to the end of the line. Strings accept either double quotes <code>"..."</code> or single quotes <code>'...'</code> with standard escapes (<code>\n</code>, <code>\r</code>, <code>\t</code>, <code>\"</code>, <code>\\</code>).</p>
+          <p>The <code>+</code> operator adds <code>int</code> / <code>float</code> numbers (promoting <code>int + float</code> to <code>float</code>) and concatenates <code>text + text</code>. The <code>%</code> modulo operator is <code>int</code>-only.</p>
+
+          <h3 class="subhead">Keywords (19)</h3>
+          <div class="kw-grid">
+            <span data-search-item data-search-kind="keyword" data-search-title="beee" data-search-sub="Mandatory line-1 project header and app launcher">beee</span>
+            <span data-search-item data-search-kind="keyword" data-search-title="herd" data-search-sub="Import built-in module or local .mg file">herd</span>
+            <span data-search-item data-search-kind="keyword" data-search-title="peak" data-search-sub="Server-side C99 function exposed at POST /_mg/<name>">peak</span>
+            <span data-search-item data-search-kind="keyword" data-search-title="valley" data-search-sub="Browser-side JS function with transparent peak RPC">valley</span>
+            <span data-search-item data-search-kind="keyword" data-search-title="stone" data-search-sub="Typed struct declaration">stone</span>
+            <span>fn</span>
+            <span>if</span>
+            <span>else</span>
+            <span>for</span>
+            <span>while</span>
+            <span>in</span>
+            <span>break</span>
+            <span>continue</span>
+            <span>return</span>
+            <span>true</span>
+            <span>false</span>
+            <span>and</span>
+            <span>or</span>
+            <span>not</span>
+          </div>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>anatomy.mg</span>
+            <button class="copy-btn" type="button" data-copy-target="code-syntax">copy</button>
+          </div>
+          <pre class="code-block" id="code-syntax"><code><span class="kw">beee</span> <span class="str">"alpine"</span>
+<span class="kw">herd</span> <span class="str">"http"</span>
+
+<span class="cm">// newline-terminated, no semicolons</span>
+a = <span class="num">12</span>
+b = <span class="num">3.5</span>
+msg = <span class="str">"sum="</span> + str(a)
+<span class="fn dialect-swap" data-std="print" data-goat="bleat">print</span>(msg, a + b)</code></pre>
+
+          <div class="table-scroll">
+            <table class="ref-table" aria-label="Operator precedence">
+              <thead>
+                <tr><th>Precedence</th><th>Operators</th><th>Notes</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>1 (lowest)</td><td><code>or</code></td><td>Logical OR (<code>bool</code> only)</td></tr>
+                <tr><td>2</td><td><code>and</code></td><td>Logical AND (<code>bool</code> only)</td></tr>
+                <tr><td>3</td><td><code>==</code> <code>!=</code></td><td>Equality (same type, or <code>int</code> / <code>float</code>)</td></tr>
+                <tr><td>4</td><td><code>&lt;</code> <code>&lt;=</code> <code>&gt;</code> <code>&gt;=</code></td><td>Numeric comparison</td></tr>
+                <tr><td>5</td><td><code>+</code> <code>-</code></td><td>Arithmetic; <code>+</code> also joins <code>text</code></td></tr>
+                <tr><td>6</td><td><code>*</code> <code>/</code> <code>%</code></td><td><code>%</code> requires <code>int</code> operands</td></tr>
+                <tr><td>7</td><td><code>-x</code> <code>not x</code></td><td>Unary negate / boolean invert</td></tr>
+                <tr><td>8 (highest)</td><td><code>.f</code> <code>[i]</code> <code>(args)</code></td><td>Field access, indexing, calls</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Types, Lists & Stones -->
+    <section class="chapter" id="types" data-label="Types &amp; Stones">
+      <h2 class="chapter-title">Types, Lists &amp; <code>stone</code></h2>
+      <p class="chapter-lead">Variables infer their static type on first assignment and reject mismatched reassignments at compile time.</p>
+
+      <div class="plate-spread">
+        <div class="spread" style="grid-template-columns: 1fr;">
+          <div class="prose">
+            <p>Primitives are <code>int</code> (64-bit signed <code>int64_t</code>), <code>float</code> (<code>double</code>), <code>text</code> (<code>const char *</code>), and <code>bool</code> (<code>true</code> / <code>false</code>). Lists are written <code>[T]</code> in signatures and created with literals like <code>[10, 20, 30]</code> or empty typed constructors (<code>list_int()</code>, <code>list_float()</code>, <code>list_text()</code>, <code>list_bool()</code>).</p>
+            <p>Define composite data with <code>stone</code>. When writing a struct literal inside a condition, assign it to a variable first—bare struct literals are disallowed directly in <code>if</code>, <code>while</code>, and <code>for</code> headers so braces never clash with block openers.</p>
+          </div>
+
+          <div class="code-wrap">
+            <div class="code-head">
+              <span>stones.mg</span>
+              <button class="copy-btn" type="button" data-copy-target="code-types">copy</button>
+            </div>
+            <pre class="code-block" id="code-types"><code><span class="kw">beee</span> <span class="str">"stones"</span>
+
+<span class="kw">stone</span> <span class="ty">Route</span> {
+    name: <span class="ty">text</span>
+    meters: <span class="ty">int</span>
+}
+
+r = Route { name: <span class="str">"North Ridge"</span>, meters: <span class="num">2400</span> }
+xs = [<span class="num">30</span>, <span class="num">10</span>]
+<span class="fn dialect-swap" data-std="push" data-goat="hoof">push</span>(xs, <span class="num">20</span>)
+<span class="fn dialect-swap" data-std="sort" data-goat="ridge">sort</span>(xs)
+<span class="fn dialect-swap" data-std="print" data-goat="bleat">print</span>(r.name, xs[<span class="num">0</span>], len(xs))</code></pre>
+          </div>
+        </div>
+
+        <figure class="goat-plate">
+          <img src="/assets/goat-kid.jpg" alt="Fluffy white mountain goat kid in alpine grass" loading="lazy" />
+        </figure>
+      </div>
+    </section>
+
+    <!-- 4. Control Flow -->
+    <section class="chapter" id="control" data-label="Control Flow">
+      <h2 class="chapter-title">Control Flow</h2>
+      <p class="chapter-lead">Braced blocks without parentheses around conditions. <code>for</code> iterates half-open integer ranges <code>a..b</code> or list elements.</p>
+
+      <div class="spread">
+        <div class="prose">
+          <p><code>if</code> / <code>else if</code> / <code>else</code> accepts <code>else</code> on the closing brace line or on the next line. <code>for i in a..b</code> runs from <code>a</code> up to <code>b - 1</code>. <code>for x in xs</code> iterates each element of a typed list.</p>
+          <p>Use <code>break</code>, <code>continue</code>, and <code>return</code> anywhere inside loops and functions.</p>
+        </div>
+
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>loops.mg</span>
+            <button class="copy-btn" type="button" data-copy-target="code-control">copy</button>
+          </div>
+          <pre class="code-block" id="code-control"><code><span class="kw">beee</span> <span class="str">"flow"</span>
+
+n = <span class="num">143</span>
+smallest = n
+<span class="kw">for</span> d <span class="kw">in</span> <span class="num">2</span>..n {
+    <span class="kw">if</span> n % d == <span class="num">0</span> {
+        smallest = d
+        <span class="kw">break</span>
+    }
+}
+
+<span class="kw">for</span> tok <span class="kw">in</span> split(<span class="str">"10 20 30"</span>, <span class="str">" "</span>) {
+    <span class="kw">if</span> tok == <span class="str">"20"</span> { <span class="kw">continue</span> }
+    <span class="fn dialect-swap" data-std="print" data-goat="bleat">print</span>(int(tok))
+}</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Functions -->
+    <section class="chapter" id="functions" data-label="Functions">
+      <h2 class="chapter-title">Functions: <code>fn</code>, <code>peak</code>, <code>valley</code></h2>
+      <p class="chapter-lead">Three function kinds separate shared helpers, C99 server routes, and browser UI code while keeping static types across the boundary.</p>
+
+      <div class="table-scroll">
+        <table class="ref-table" aria-label="Function kinds">
+          <thead>
+            <tr><th>Keyword</th><th>Target</th><th>Behavior</th></tr>
+          </thead>
+          <tbody>
+            <tr data-search-item data-search-kind="syntax" data-search-title="fn name(a: int) -> int" data-search-sub="Shared helper compiled to C99 (and JS when a valley exists)">
+              <td><code>fn</code></td>
+              <td>C99 + JS</td>
+              <td>Shared typed helper. Emitted to C99, and also emitted to browser JS whenever the file defines a <code>valley</code>.</td>
+            </tr>
+            <tr data-search-item data-search-kind="syntax" data-search-title="peak name(a: text) -> Note" data-search-sub="Server-only C99 function auto-wired to POST /_mg/<name>">
+              <td><code>peak</code></td>
+              <td>C99 server</td>
+              <td>Runs exclusively on the server. Automatically exposed as a <code>POST /_mg/&lt;name&gt;</code> JSON endpoint.</td>
+            </tr>
+            <tr data-search-item data-search-kind="syntax" data-search-title="valley page()" data-search-sub="Browser JS function; calls to any peak auto-await fetch()">
+              <td><code>valley</code></td>
+              <td>Browser JS</td>
+              <td>Compiled to async JavaScript inside the served HTML. Calling any <code>peak</code> automatically awaits <code>fetch("/_mg/&lt;name&gt;")</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6. Full-Stack Web -->
+    <section class="chapter" id="fullstack" data-label="beee.app">
+      <h2 class="chapter-title">Full-Stack Web with <code>beee.app</code></h2>
+      <p class="chapter-lead">End a file with <code>beee.app(entry_valley, port=7192)</code> to compile a standalone HTTP/1.1 binary (POSIX sockets on Linux/macOS, Winsock2 on Windows).</p>
+
+      <div class="spread">
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>web_demo.mg</span>
+            <button class="copy-btn" type="button" data-copy-target="code-fullstack">copy</button>
+          </div>
+          <pre class="code-block" id="code-fullstack"><code><span class="kw">beee</span> <span class="str">"notes"</span>
+
+<span class="kw">stone</span> <span class="ty">Note</span> { id: <span class="ty">int</span>, body: <span class="ty">text</span> }
+
+<span class="kw">peak</span> <span class="fn">save</span>(body: <span class="ty">text</span>) -> <span class="ty">Note</span> {
+    <span class="kw">return</span> Note { id: <span class="num">1</span>, body: body }
+}
+
+<span class="kw">valley</span> <span class="fn">page</span>() {
+    html(<span class="str">"&lt;h1&gt;Mountain Goat&lt;/h1&gt;"</span>)
+    n = save(<span class="str">"climbed it"</span>)
+    show(n.id, n.body)
+}
+
+beee.app(page, port=<span class="num">7192</span>)</code></pre>
+        </div>
+
+        <div class="code-wrap">
+          <div class="tab-row">
+            <div class="tabs" role="tablist">
+              <button class="tab-btn active" type="button" data-bridge-tab="c99" aria-pressed="true">C99 server</button>
+              <button class="tab-btn" type="button" data-bridge-tab="js" aria-pressed="false">JS client</button>
+              <button class="tab-btn" type="button" data-bridge-tab="wire" aria-pressed="false">RPC wire</button>
+            </div>
+            <button class="copy-btn" type="button" data-copy-target="bridge-output">copy</button>
+          </div>
+          <pre class="code-block" id="bridge-output"></pre>
+        </div>
+      </div>
+
+      <div class="table-scroll" style="margin-top: 32px;">
+        <table class="ref-table" aria-label="Browser valley built-ins">
+          <thead>
+            <tr><th>Valley Built-in</th><th>Signature</th><th>Effect</th></tr>
+          </thead>
+          <tbody>
+            <tr data-search-item data-search-kind="valley" data-search-title="show(...)" data-search-sub="Append space-joined values to the page output log">
+              <td><code>show(...)</code></td><td><code>void</code></td><td>Appends formatted values to the rendered page.</td>
+            </tr>
+            <tr data-search-item data-search-kind="valley" data-search-title="html(s)" data-search-sub="Append raw HTML markup to the page container">
+              <td><code>html(s)</code></td><td><code>(text) -> void</code></td><td>Appends an HTML fragment into the document container.</td>
+            </tr>
+            <tr data-search-item data-search-kind="valley" data-search-title="dom_val(id)" data-search-sub="Read input .value by element id">
+              <td><code>dom_val(id)</code></td><td><code>(text) -> text</code></td><td>Reads <code>document.getElementById(id).value</code>.</td>
+            </tr>
+            <tr data-search-item data-search-kind="valley" data-search-title="dom_set(id, v)" data-search-sub="Set input .value by element id">
+              <td><code>dom_set(id, v)</code></td><td><code>(text, text) -> void</code></td><td>Sets <code>document.getElementById(id).value = v</code>.</td>
+            </tr>
+            <tr data-search-item data-search-kind="valley" data-search-title="dom_html(id, h)" data-search-sub="Replace element innerHTML by id">
+              <td><code>dom_html(id, h)</code></td><td><code>(text, text) -> void</code></td><td>Sets <code>document.getElementById(id).innerHTML = h</code>.</td>
+            </tr>
+            <tr data-search-item data-search-kind="valley" data-search-title="store_get(k)" data-search-sub="Read localStorage value or empty string">
+              <td><code>store_get(k)</code></td><td><code>(text) -> text</code></td><td>Reads <code>localStorage.getItem(k) ?? ""</code>.</td>
+            </tr>
+            <tr data-search-item data-search-kind="valley" data-search-title="store_set(k, v)" data-search-sub="Write string value to localStorage">
+              <td><code>store_set(k, v)</code></td><td><code>(text, text) -> void</code></td><td>Writes <code>localStorage.setItem(k, v)</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7. Built-ins & Goat Aliases -->
+    <section class="chapter" id="builtins" data-label="Built-ins">
+      <h2 class="chapter-title">Built-ins &amp; Goat Aliases</h2>
+      <p class="chapter-lead">Standard names and Mountain Goat aliases are identical to the compiler—mix or swap them freely. Toggle the dialect below or filter by category.</p>
+
+      <div class="tab-row">
+        <div class="tabs" role="tablist" aria-label="Filter built-ins">
+          <button class="tab-btn active" type="button" data-builtin-cat="all" aria-pressed="true">all</button>
+          <button class="tab-btn" type="button" data-builtin-cat="io" aria-pressed="false">i/o</button>
+          <button class="tab-btn" type="button" data-builtin-cat="files" aria-pressed="false">files</button>
+          <button class="tab-btn" type="button" data-builtin-cat="lists" aria-pressed="false">lists</button>
+          <button class="tab-btn" type="button" data-builtin-cat="text" aria-pressed="false">text</button>
+          <button class="tab-btn" type="button" data-builtin-cat="bases" aria-pressed="false">bases</button>
+        </div>
+        <div class="dialect-toggle" role="group" aria-label="Dialect switch">
+          <span class="dialect-label">dialect</span>
+          <button class="txt-btn active" type="button" data-dialect-btn="standard" aria-pressed="true">standard</button>
+          <button class="txt-btn" type="button" data-dialect-btn="goat" aria-pressed="false">goat</button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="ref-table" id="builtins-table" aria-label="Built-in functions">
+          <thead>
+            <tr><th>Standard</th><th>Goat Alias</th><th>Signature &amp; Behavior</th></tr>
+          </thead>
+          <tbody>
+            <tr data-cat="io"><td><code>print(...)</code></td><td class="alias-col"><code>bleat(...)</code></td><td>Prints 1+ values space-separated with a trailing newline.</td></tr>
+            <tr data-cat="io"><td><code>input([prompt])</code></td><td class="alias-col"><code>sniff([prompt])</code></td><td><code>([text]) -> text</code> — reads a line from stdin (strips <code>\r\n</code>).</td></tr>
+
+            <tr data-cat="files"><td><code>read_file(path)</code></td><td class="alias-col"><code>graze(path)</code></td><td><code>(text) -> text</code> — reads whole file into memory.</td></tr>
+            <tr data-cat="files"><td><code>write_file(p, s)</code></td><td class="alias-col"><code>carve(p, s)</code></td><td><code>(text, text) -> bool</code> — overwrites file, returns success.</td></tr>
+            <tr data-cat="files"><td><code>append_file(p, s)</code></td><td class="alias-col"><code>stack(p, s)</code></td><td><code>(text, text) -> bool</code> — appends text to file.</td></tr>
+
+            <tr data-cat="lists"><td><code>list_int()</code></td><td class="alias-col">—</td><td><code>() -> [int]</code> — empty typed integer list.</td></tr>
+            <tr data-cat="lists"><td><code>list_float()</code></td><td class="alias-col">—</td><td><code>() -> [float]</code> — empty typed float list.</td></tr>
+            <tr data-cat="lists"><td><code>list_text()</code></td><td class="alias-col">—</td><td><code>() -> [text]</code> — empty typed string list.</td></tr>
+            <tr data-cat="lists"><td><code>list_bool()</code></td><td class="alias-col">—</td><td><code>() -> [bool]</code> — empty typed boolean list.</td></tr>
+            <tr data-cat="lists"><td><code>push(xs, v)</code></td><td class="alias-col"><code>hoof(xs, v)</code></td><td><code>([T], T) -> void</code> — appends element in place.</td></tr>
+            <tr data-cat="lists"><td><code>sort(xs)</code></td><td class="alias-col"><code>ridge(xs)</code></td><td><code>([T]) -> void</code> — sorts <code>[int]</code>, <code>[float]</code>, or <code>[text]</code> in place.</td></tr>
+            <tr data-cat="lists"><td><code>len(x)</code></td><td class="alias-col">—</td><td><code>(text | [T]) -> int</code> — length of string or list.</td></tr>
+
+            <tr data-cat="text"><td><code>s[i]</code></td><td class="alias-col">—</td><td><code>text[int] -> text</code> — single-character string at index <code>i</code>.</td></tr>
+            <tr data-cat="text"><td><code>str(x)</code></td><td class="alias-col">—</td><td><code>(int | float | text | bool) -> text</code> — converts value to string.</td></tr>
+            <tr data-cat="text"><td><code>int(x)</code></td><td class="alias-col">—</td><td><code>(int | float | text | bool) -> int</code> — parses or casts to 64-bit int.</td></tr>
+            <tr data-cat="text"><td><code>split(s, sep)</code></td><td class="alias-col">—</td><td><code>(text, text) -> [text]</code> — splits string by delimiter.</td></tr>
+            <tr data-cat="text"><td><code>contains(s, sub)</code></td><td class="alias-col">—</td><td><code>(text, text) -> bool</code> — checks substring presence.</td></tr>
+            <tr data-cat="text"><td><code>replace(s, a, b[, n])</code></td><td class="alias-col">—</td><td><code>(text, text, text[, int]) -> text</code> — replaces all or first <code>n</code> matches.</td></tr>
+            <tr data-cat="text"><td><code>count_char(s, sub)</code></td><td class="alias-col">—</td><td><code>(text, text) -> int</code> — counts non-overlapping occurrences of <code>sub</code>.</td></tr>
+
+            <tr data-cat="bases"><td><code>to_base(n, b)</code></td><td class="alias-col">—</td><td><code>(int, int) -> text</code> — converts integer <code>n</code> to base <code>2..36</code> (uppercase).</td></tr>
+            <tr data-cat="bases"><td><code>from_base(s, b)</code></td><td class="alias-col">—</td><td><code>(text, int) -> int</code> — parses base <code>2..36</code> string (case-insensitive) to int.</td></tr>
+            <tr data-cat="bases"><td><code>convert_base(s, fb, tb)</code></td><td class="alias-col">—</td><td><code>(text, int, int) -> text</code> — converts string directly from base <code>fb</code> to <code>tb</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Live Base Playground -->
+      <div class="base-lab" aria-label="Interactive base conversion playground">
+        <div class="base-lab-head">
+          <h3 class="base-lab-title">Base Converter (2–36)</h3>
+          <span class="base-lab-hint">BigInt preview · mirrors to_base / from_base / convert_base</span>
+        </div>
+        <div class="base-inputs">
+          <div class="field-group">
+            <label for="base-val">value</label>
+            <input class="field-input" id="base-val" type="text" value="FF" spellcheck="false" />
+          </div>
+          <div class="field-group">
+            <label for="base-from">from base</label>
+            <input class="field-input" id="base-from" type="number" min="2" max="36" value="16" />
+          </div>
+          <div class="field-group">
+            <label for="base-to">to base</label>
+            <input class="field-input" id="base-to" type="number" min="2" max="36" value="2" />
+          </div>
+        </div>
+        <pre class="base-output" id="base-output"></pre>
+      </div>
+    </section>
+
+    <!-- 8. Herds (Modules, HTTP, cave) -->
+    <section class="chapter" id="herds" data-label="Herds &amp; cave">
+      <h2 class="chapter-title">Herds: Modules, HTTP &amp; <code>cave</code> SQL</h2>
+      <p class="chapter-lead">Import local <code>.mg</code> files, make HTTP calls, or query SQLite databases directly with built-in <code>cave</code>.</p>
+
+      <div class="plate-spread-left">
+        <figure class="goat-plate">
+          <img src="/assets/goat-peek.jpg" alt="Fluffy white mountain goat peeking around a pine trunk" loading="lazy" />
+        </figure>
+
+        <div>
+          <div class="table-scroll" style="margin-top: 0;">
+            <table class="ref-table" aria-label="Herd modules">
+              <thead>
+                <tr><th>Import</th><th>API</th><th>Notes</th></tr>
+              </thead>
+              <tbody>
+                <tr data-search-item data-search-kind="herd" data-search-title='herd "./file.mg"' data-search-sub="Import stones and functions from a relative .mg file">
+                  <td><code>herd "./lib.mg"</code></td><td><code>fn</code> / <code>stone</code></td><td>Resolved relative to the importing file; span-checked before merge.</td>
+                </tr>
+                <tr data-search-item data-search-kind="herd" data-search-title="http.get / http.post" data-search-sub='herd "http" — HTTP GET and POST via curl'>
+                  <td><code>herd "http"</code></td><td><code>http.get(url)</code><br/><code>http.post(url, body)</code></td><td>Returns response body as <code>text</code> (uses <code>curl</code> / <code>curl.exe</code>).</td>
+                </tr>
+                <tr data-search-item data-search-kind="herd" data-search-title="cave.exec / query / one / esc" data-search-sub='herd "cave" — built-in SQLite3 database engine'>
+                  <td><code>herd "cave"</code></td><td><code>cave.exec(db, sql)</code><br/><code>cave.query(db, sql) -> [text]</code><br/><code>cave.one(db, sql) -> text</code><br/><code>cave.esc(s) -> text</code></td><td>Built-in SQLite3 wrapper. <code>cave.esc</code> doubles single quotes before interpolation.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="code-head" style="margin-top: 24px;">
+            <span>cave_feed.mg</span>
+            <button class="copy-btn" type="button" data-copy-target="code-cave">copy</button>
+          </div>
+          <pre class="code-block" id="code-cave"><code><span class="kw">beee</span> <span class="str">"feed"</span>
+<span class="kw">herd</span> <span class="str">"cave"</span>
+
+cave.exec(<span class="str">"app.db"</span>, <span class="str">"CREATE TABLE IF NOT EXISTS logs(msg TEXT);"</span>)
+msg = cave.esc(<span class="str">"goat's ridge"</span>)
+cave.exec(<span class="str">"app.db"</span>, <span class="str">"INSERT INTO logs VALUES('"</span> + msg + <span class="str">"');"</span>)
+rows = cave.query(<span class="str">"app.db"</span>, <span class="str">"SELECT msg FROM logs;"</span>)
+<span class="fn dialect-swap" data-std="print" data-goat="bleat">print</span>(len(rows), cave.one(<span class="str">"app.db"</span>, <span class="str">"SELECT msg FROM logs LIMIT 1;"</span>))</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. CLI, Diagnostics & AI Agents -->
+    <section class="chapter" id="cli" data-label="CLI &amp; Agents">
+      <h2 class="chapter-title">CLI, Diagnostics &amp; AI Agents</h2>
+      <p class="chapter-lead">Fast type-checking without invoking <code>gcc</code>, 20-token file outlines, and single-line <code>--llm</code> diagnostics designed for coding agents.</p>
+
+      <div class="spread">
+        <div class="table-scroll" style="margin-top: 0;">
+          <table class="ref-table" aria-label="CLI commands">
+            <thead>
+              <tr><th>Command</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              <tr data-search-item data-search-kind="cli" data-search-title="mg <file.mg>" data-search-sub="Compile to C99 + gcc -O2 and run immediately">
+                <td><code>mg &lt;file.mg&gt;</code></td><td>Compile and run immediately (<code>run</code> is default).</td>
+              </tr>
+              <tr data-search-item data-search-kind="cli" data-search-title="mg check [--llm] <file.mg>" data-search-sub="Type-check without running gcc">
+                <td><code>mg check [--llm] &lt;f&gt;</code></td><td>Fast parse + type-check without invoking <code>gcc</code>.</td>
+              </tr>
+              <tr data-search-item data-search-kind="cli" data-search-title="mg outline <file.mg>" data-search-sub="Print stones and function signatures in ~20 tokens">
+                <td><code>mg outline &lt;file.mg&gt;</code></td><td>Print <code>stone</code> and function signatures only.</td>
+              </tr>
+              <tr data-search-item data-search-kind="cli" data-search-title="mg build <file.mg> -o <out>" data-search-sub="Compile standalone native executable">
+                <td><code>mg build &lt;f&gt; -o &lt;out&gt;</code></td><td>Write standalone native binary to <code>&lt;out&gt;</code>.</td>
+              </tr>
+              <tr data-search-item data-search-kind="cli" data-search-title="mg --emit-c <file.mg>" data-search-sub="Print generated C99 source to stdout">
+                <td><code>mg --emit-c &lt;file.mg&gt;</code></td><td>Dump emitted C99 code to stdout.</td>
+              </tr>
+              <tr data-search-item data-search-kind="cli" data-search-title="mg --tokens <file.mg>" data-search-sub="Print lexer token stream">
+                <td><code>mg --tokens &lt;file.mg&gt;</code></td><td>Dump lexer token stream with spans.</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="note-line">Agent skill: copy <code>skill/SKILL.md</code> to <code>~/.gemini/config/skills/mg/SKILL.md</code>, then run <code>mg outline</code> before reading large files and <code>mg check --llm</code> after edits.</p>
+        </div>
+
+        <div class="code-wrap">
+          <div class="tab-row">
+            <div class="tabs" role="tablist">
+              <button class="tab-btn active" type="button" data-diag-key="beee" aria-pressed="true">missing beee</button>
+              <button class="tab-btn" type="button" data-diag-key="type" aria-pressed="false">type mismatch</button>
+              <button class="tab-btn" type="button" data-diag-key="quote" aria-pressed="false">unclosed quote</button>
+            </div>
+            <button class="tab-btn" id="diag-llm-btn" type="button" aria-pressed="false">--llm off</button>
+          </div>
+          <pre class="diag-pre" id="diag-preview"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. EGE & Algorithm Cookbook -->
+    <section class="chapter" id="ege" data-label="EGE Recipes">
+      <h2 class="chapter-title">EGE &amp; Algorithm Cookbook</h2>
+      <p class="chapter-lead">Self-contained patterns for Russian informatics exam (ЕГЭ) tasks: arbitrary bases, string rewriting, file scanning, divisors, and sorting.</p>
+
+      <div class="plate-spread">
+        <div class="code-wrap">
+          <div class="code-head">
+            <span>ege_cookbook.mg</span>
+            <button class="copy-btn" type="button" data-copy-target="code-ege">copy</button>
+          </div>
+          <pre class="code-block" id="code-ege"><code><span class="kw">beee</span> <span class="str">"ege-cookbook"</span>
+
+<span class="cm">// Task 5 / 14: arbitrary bases 2..36</span>
+b3 = to_base(<span class="num">26</span>, <span class="num">3</span>)
+<span class="fn dialect-swap" data-std="print" data-goat="bleat">print</span>(<span class="str">"twos:"</span>, count_char(b3, <span class="str">"2"</span>), convert_base(<span class="str">"77"</span>, <span class="num">8</span>, <span class="num">2</span>))
+
+<span class="cm">// Task 12: single-pass string rewriting</span>
+s = <span class="str">"111111"</span>
+<span class="kw">while</span> contains(s, <span class="str">"111"</span>) {
+    s = replace(s, <span class="str">"111"</span>, <span class="str">"2"</span>, <span class="num">1</span>)
+}
+<span class="fn dialect-swap" data-std="print" data-goat="bleat">print</span>(<span class="str">"task12:"</span>, s)
+
+<span class="cm">// Task 24: file scan (strip \r on Windows CRLF files)</span>
+raw = replace(<span class="fn dialect-swap" data-std="read_file" data-goat="graze">read_file</span>(<span class="str">"24.txt"</span>), <span class="str">"\r"</span>, <span class="str">""</span>)
+cur = <span class="num">0</span>
+best = <span class="num">0</span>
+<span class="kw">for</span> i <span class="kw">in</span> <span class="num">0</span>..len(raw) {
+    <span class="kw">if</span> raw[i] != <span class="str">"A"</span> { cur = <span class="num">0</span>; <span class="kw">continue</span> }
+    cur = cur + <span class="num">1</span>
+    <span class="kw">if</span> cur &gt; best { best = cur }
+}
+
+<span class="cm">// Task 26: parse + sort ints</span>
+nums = list_int()
+<span class="kw">for</span> tok <span class="kw">in</span> split(<span class="str">"50 10 30 20"</span>, <span class="str">" "</span>) {
+    <span class="fn dialect-swap" data-std="push" data-goat="hoof">push</span>(nums, int(tok))
+}
+<span class="fn dialect-swap" data-std="sort" data-goat="ridge">sort</span>(nums)
+<span class="fn dialect-swap" data-std="print" data-goat="bleat">print</span>(nums[<span class="num">0</span>], nums[len(nums) - <span class="num">1</span>])</code></pre>
+        </div>
+
+        <figure class="goat-plate">
+          <img src="/assets/goat-fluffy.jpg" alt="Fluffy white mountain goat resting on a mossy rock ledge" loading="lazy" />
+        </figure>
+      </div>
+    </section>
+
+    <!-- 11. Compiler Architecture -->
+    <section class="chapter" id="internals" data-label="Compiler">
+      <h2 class="chapter-title">Compiler Architecture</h2>
+      <p class="chapter-lead">Seven C99 source files, zero-copy <code>Span</code> tokens, one 2MB bump <code>Arena</code>, and direct C99 + JS code generation.</p>
+
+      <div class="table-scroll">
+        <table class="ref-table" aria-label="Compiler source modules">
+          <thead>
+            <tr><th>Module</th><th>Responsibility</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>src/lexer.c</code></td><td>Single-pass scanner emitting zero-copy <code>Span { start, len }</code> tokens.</td></tr>
+            <tr><td><code>src/diag.c</code></td><td>Span-based human diagnostics (<code>slipped in file:line:col</code>) and <code>--llm</code> formatter.</td></tr>
+            <tr><td><code>src/ast.c</code></td><td>Tagged-union AST nodes allocated from an 8-byte-aligned bump <code>Arena</code>.</td></tr>
+            <tr><td><code>src/parser.c</code></td><td>Recursive-descent + precedence-climbing parser with <code>allow_struct_lit</code> guard.</td></tr>
+            <tr><td><code>src/gen_c.c</code></td><td>Lexical scope stack, static type inference, C99 emitter, and POSIX/Winsock2 HTTP server.</td></tr>
+            <tr><td><code>src/gen_js.c</code></td><td>Browser JS emitter generating async <code>fetch("/_mg/&lt;peak&gt;")</code> stubs for <code>valley</code>.</td></tr>
+            <tr><td><code>src/main.c</code></td><td>CLI driver (<code>run</code>, <code>check</code>, <code>outline</code>, <code>build</code>) and relative <code>herd</code> loader.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="docs-footer">
+        <div class="footer-links">
+          <a href="/">← mg.katsyka.dev</a>
+          <a href="https://github.com/katsyka/mg" target="_blank" rel="noopener">github.com/katsyka/mg ↗</a>
+          <a href="https://github.com/katsyka/mg/blob/main/skill/SKILL.md" target="_blank" rel="noopener">SKILL.md ↗</a>
+        </div>
+        <a href="#install" style="text-decoration: none;">back to base ↑</a>
+      </footer>
+    </section>
+  </main>
+
+  <!-- / and Cmd/Ctrl+K Search Modal -->
+  <div class="search-modal" id="search-modal" role="dialog" aria-modal="true" aria-label="Search Mountain Goat manual">
+    <div class="search-panel">
+      <div class="search-input-row">
+        <span class="search-prompt">/</span>
+        <input class="search-input" id="search-input" type="text" placeholder="search built-ins, keywords, cli, goat aliases..." autocomplete="off" spellcheck="false" />
+        <button class="search-esc" id="search-esc" type="button">esc</button>
+      </div>
+      <ul class="search-results" id="search-results" role="listbox"></ul>
+    </div>
+  </div>
+
+  <script src="docs.js?v=1"></script>
+</body>
+</html>
