@@ -1,0 +1,12 @@
+# Compiled binaries & objects
+mg
+a.out
+*.o
+*.out
+
+# Logs, env & OS/editor junk
+*.log
+.env
+.DS_Store
+.vscode/
+.idea/

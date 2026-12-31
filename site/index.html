@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>mg — Mountain Goat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=6" />
+</head>
+<body>
+  <!-- Razor-thin white stroke frame near viewport edge -->
+  <div class="mg-frame" aria-hidden="true"></div>
+
+  <!-- Fixed viewport stage clipped inside the white frame -->
+  <main class="stage" id="stage">
+    <!-- Switchback 2D traverse world (Hero lives at 0,0 inside it) -->
+    <div class="traverse-world" id="traverse-world">
+      <section class="hero-layer" id="hero-layer">
+        <canvas id="goat-canvas"></canvas>
+        <div class="hero-copy" id="hero-copy">
+          <h1 class="hero-title">MOUNTAIN<br />GOAT</h1>
+        </div>
+      </section>
+
+      <!-- Section 2: One file, two targets (down-right from Hero) -->
+      <section class="station station-2" data-station="1">
+        <div class="station-header-row">
+          <h2 class="st-title">Write <code>peak</code> and <code>valley</code> together.<br />The compiler builds the bridge.</h2>
+          <figure class="goat-plate goat-kid">
+            <img src="assets/goat-kid.jpg" alt="Fluffy white mountain goat kid in alpine grass" loading="lazy" />
+          </figure>
+        </div>
+
+        <div class="split-plain">
+          <div class="col-pane">
+            <div class="pane-label">server.mg</div>
+            <pre class="code-plain"><code><span class="kw">beee</span> <span class="str">"notes"</span>
+<span class="kw">herd</span> <span class="str">"db"</span>
+
+<span class="kw">stone</span> <span class="ty">Note</span> { id: <span class="ty">int</span>, body: <span class="ty">text</span> }
+
+<span class="kw">peak</span> <span class="fn">save</span>(body: <span class="ty">text</span>) -> <span class="ty">Note</span> {
+  <span class="kw">return</span> db.insert(body)
+}
+
+<span class="kw">valley</span> <span class="fn">page</span>() {
+  n = save(<span class="str">"climbed it"</span>)
+  show(n.body)
+}
+
+beee.app(page, port=<span class="num">284</span>)</code></pre>
+          </div>
+
+          <div class="col-pane">
+            <div class="ul-tabs" role="tablist">
+              <button class="ul-tab active" data-target="c99" role="tab">C99 server</button>
+              <button class="ul-tab" data-target="js" role="tab">JS client</button>
+              <button class="ul-tab" data-target="wire" role="tab">RPC wire</button>
+            </div>
+            <pre class="code-plain" id="target-output"></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3: Diagnostics (down-left switchback) -->
+      <section class="station station-3" data-station="2">
+        <div class="station-aside-grid">
+          <div class="station-main">
+            <h2 class="st-title">Every token carries a <code>Span</code>.<br />No guessing where it slipped.</h2>
+
+            <div class="ul-controls">
+              <div class="ul-tabs">
+                <button class="ul-tab diag-tab active" data-diag="beee">missing beee</button>
+                <button class="ul-tab diag-tab" data-diag="type">type mismatch</button>
+                <button class="ul-tab diag-tab" data-diag="quote">unclosed quote</button>
+              </div>
+              <button class="ul-tab" id="llm-toggle" aria-pressed="false">--llm off</button>
+            </div>
+
+            <pre class="diag-plain" id="diag-terminal"></pre>
+          </div>
+
+          <figure class="goat-plate goat-peek">
+            <img src="assets/goat-peek.jpg" alt="Fluffy white mountain goat peeking around a pine trunk" loading="lazy" />
+          </figure>
+        </div>
+      </section>
+
+      <!-- Section 4: Token Budget (horizontal glide right) -->
+      <section class="station station-4" data-station="3">
+        <div class="station-aside-grid">
+          <div class="station-main">
+            <h2 class="st-title">Fewer tokens than Python.<br />Way fewer than C.</h2>
+            <p class="st-lead">Same typed JSON endpoint and browser call, measured in BPE tokens.</p>
+
+            <div class="stat-ledger">
+              <div class="stat-col">
+                <div class="stat-num">340</div>
+                <div class="stat-name">C99 + microhttpd + fetch</div>
+              </div>
+              <div class="stat-col">
+                <div class="stat-num">165</div>
+                <div class="stat-name">FastAPI + Pydantic + JS</div>
+              </div>
+              <div class="stat-col">
+                <div class="stat-num accent">48</div>
+                <div class="stat-name">Mountain Goat (.mg)</div>
+              </div>
+            </div>
+          </div>
+
+          <figure class="goat-plate goat-fluffy">
+            <img src="assets/goat-fluffy.jpg" alt="Fluffy white mountain goat resting on a mossy rock ledge" loading="lazy" />
+          </figure>
+        </div>
+      </section>
+
+      <!-- Section 5: Live Lexer (down-right) -->
+      <section class="station station-5" data-station="4">
+        <h2 class="st-title">Break the real lexer live.</h2>
+
+        <div class="split-plain">
+          <div class="col-pane">
+            <div class="pane-label">playground.mg</div>
+            <textarea id="lexer-input" class="lexer-textarea" spellcheck="false">beee 'calc'
+herd 'http'
+
+// simple math test
+b = 12
+x = 123
+print(x + b)</textarea>
+          </div>
+          <div class="col-pane">
+            <div class="pane-label" id="token-count">tokens</div>
+            <pre class="lexer-tokens" id="lexer-tokens"></pre>
+          </div>
+        </div>
+
+        <div class="end-row">
+          <span>Hand-written C99 compiler · /root/mg</span>
+          <button class="ul-tab" id="back-top-btn">back to summit ↑</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Native vertical scroll driver -->
+  <div class="scroll-spacer" id="scroll-spacer" aria-hidden="true"></div>
+
+  <script src="shader.js?v=7"></script>
+  <script src="app.js?v=6"></script>
+</body>
+</html>
