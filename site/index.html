@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
   <!-- Razor-thin white stroke frame near viewport edge -->
@@ -37,20 +37,19 @@
           <div class="col-pane">
             <div class="pane-label">server.mg</div>
             <pre class="code-plain"><code><span class="kw">beee</span> <span class="str">"notes"</span>
-<span class="kw">herd</span> <span class="str">"db"</span>
 
 <span class="kw">stone</span> <span class="ty">Note</span> { id: <span class="ty">int</span>, body: <span class="ty">text</span> }
 
 <span class="kw">peak</span> <span class="fn">save</span>(body: <span class="ty">text</span>) -> <span class="ty">Note</span> {
-  <span class="kw">return</span> db.insert(body)
+  <span class="kw">return</span> Note { id: <span class="num">1</span>, body: body }
 }
 
 <span class="kw">valley</span> <span class="fn">page</span>() {
   n = save(<span class="str">"climbed it"</span>)
-  show(n.body)
+  show(n.id, n.body)
 }
 
-beee.app(page, port=<span class="num">284</span>)</code></pre>
+beee.app(page, port=<span class="num">7192</span>)</code></pre>
           </div>
 
           <div class="col-pane">
@@ -124,13 +123,14 @@ beee.app(page, port=<span class="num">284</span>)</code></pre>
         <div class="split-plain">
           <div class="col-pane">
             <div class="pane-label">playground.mg</div>
-            <textarea id="lexer-input" class="lexer-textarea" spellcheck="false">beee 'calc'
-herd 'http'
+            <textarea id="lexer-input" class="lexer-textarea" spellcheck="false">beee "alpine"
 
-// simple math test
-b = 12
-x = 123
-print(x + b)</textarea>
+xs = [30, 10]
+hoof(xs, 20)
+ridge(xs)
+for i in 0..3 {
+  bleat(xs[i], to_base(255, 16))
+}</textarea>
           </div>
           <div class="col-pane">
             <div class="pane-label" id="token-count">tokens</div>
@@ -138,8 +138,19 @@ print(x + b)</textarea>
           </div>
         </div>
 
+        <div class="install-strip">
+          <p class="install-summary">C99 + gcc -O2 · peak/valley auto-RPC · lists · bases 2–36 · herd "http" · mg check --llm</p>
+          <div class="install-cmd-row">
+            <code class="install-cmd" id="install-cmd">git clone https://github.com/katsyka/mg &amp;&amp; cd mg &amp;&amp; make &amp;&amp; sudo make install</code>
+            <button class="ul-tab copy-btn" id="copy-install-btn">copy</button>
+          </div>
+        </div>
+
         <div class="end-row">
-          <span>Hand-written C99 compiler · /root/mg</span>
+          <div class="end-links">
+            <a class="end-link" href="https://github.com/katsyka/mg" target="_blank" rel="noopener">github.com/katsyka/mg ↗</a>
+            <a class="end-link" href="https://github.com/katsyka/mg/blob/main/skill/SKILL.md" target="_blank" rel="noopener">SKILL.md ↗</a>
+          </div>
           <button class="ul-tab" id="back-top-btn">back to summit ↑</button>
         </div>
       </section>
@@ -150,6 +161,6 @@ print(x + b)</textarea>
   <div class="scroll-spacer" id="scroll-spacer" aria-hidden="true"></div>
 
   <script src="shader.js?v=7"></script>
-  <script src="app.js?v=6"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
