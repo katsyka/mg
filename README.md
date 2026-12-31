@@ -92,11 +92,11 @@ ERR main.mg:3:5 | type mismatch on reassignment | fix: int
 
 | Category | Functions / Syntax |
 | :--- | :--- |
-| **I/O** | `print(...)` / `bleat(...)`, `input([prompt])` / `sniff([prompt])`, `read_file(path)` / `graze(path)` |
+| **I/O** | `print(...)` / `bleat(...)`, `input([prompt])` / `sniff([prompt])`, `read_file(path)` / `graze(path)`, `write_file(p, s)` / `carve(p, s)`, `append_file(p, s)` / `stack(p, s)` |
 | **Lists** | `[1, 2, 3]`, `list_int()`, `list_float()`, `list_text()`, `list_bool()`, `push(xs, v)` / `hoof(xs, v)`, `sort(xs)` / `ridge(xs)`, `len(xs)`, `xs[i]` |
 | **Text & Base** | `s[i]`, `len(s)`, `str(x)`, `int(x)`, `split(s, sep)`, `contains(s, sub)`, `replace(s, old, new[, count])`, `to_base(n, b)`, `from_base(s, b)`, `convert_base(s, fb, tb)`, `count_char(s, sub)` |
-| **Web (`valley`)** | `show(...)`, `html(s)`, `beee.app(entry, port=8080)` |
-| **Packages (`herd`)** | `herd "./file.mg"` (local modules), `herd "http"` (`http.get(url)`, `http.post(url, body)`) |
+| **Web (`valley`)** | `show(...)`, `html(s)`, `dom_val(id)`, `dom_set(id, v)`, `dom_html(id, h)`, `store_get(k)`, `store_set(k, v)`, `beee.app(entry, port=8080)` |
+| **Packages (`herd`)** | `herd "./file.mg"` (local modules), `herd "http"` (`http.get`, `http.post`), `herd "cave"` (SQLite: `cave.exec`, `cave.query`, `cave.one`, `cave.esc`) |
 
 ## Compiler Architecture
 

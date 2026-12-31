@@ -84,6 +84,11 @@ static void js_emit_expr(const char *src, const Program *prog, Expr *e, FILE *ou
             else if (js_span_eq_str(src, callee, "sort") || js_span_eq_str(src, callee, "ridge")) fputs("mg_ridge(", out);
             else if (js_span_eq_str(src, callee, "show")) fputs("mg_show(", out);
             else if (js_span_eq_str(src, callee, "html")) fputs("mg_html(", out);
+            else if (js_span_eq_str(src, callee, "dom_val")) fputs("mg_dom_val(", out);
+            else if (js_span_eq_str(src, callee, "dom_set")) fputs("mg_dom_set(", out);
+            else if (js_span_eq_str(src, callee, "dom_html")) fputs("mg_dom_html(", out);
+            else if (js_span_eq_str(src, callee, "store_get")) fputs("mg_store_get(", out);
+            else if (js_span_eq_str(src, callee, "store_set")) fputs("mg_store_set(", out);
             else if (js_span_eq_str(src, callee, "contains")) fputs("mg_contains(", out);
             else if (js_span_eq_str(src, callee, "replace")) fputs("mg_replace(", out);
             else if (js_span_eq_str(src, callee, "split")) fputs("mg_split(", out);
@@ -270,6 +275,11 @@ void gen_js(const char *src, const Program *prog, Span entry_valley, FILE *out) 
           "  mg_root.appendChild(p);\n"
           "}\n"
           "function mg_html(s) { mg_root.insertAdjacentHTML('beforeend', s); }\n"
+          "function mg_dom_val(id) { const el = document.getElementById(id); return el ? el.value : ''; }\n"
+          "function mg_dom_set(id, v) { const el = document.getElementById(id); if (el) el.textContent = v; }\n"
+          "function mg_dom_html(id, h) { const el = document.getElementById(id); if (el) el.innerHTML = h; }\n"
+          "function mg_store_get(k) { return localStorage.getItem(k) || ''; }\n"
+          "function mg_store_set(k, v) { localStorage.setItem(k, v); }\n"
           "function mg_str(x) { return String(x); }\n"
           "function mg_len(x) { return x.length; }\n"
           "function mg_int(x) { return parseInt(x, 10) || 0; }\n"

@@ -419,6 +419,7 @@ static Stmt *parse_if(Parser *p) {
 
     Stmt **else_stmts = NULL;
     size_t else_count = 0;
+    if (p->cur.kind == TOK_NEWLINE && p->next.kind == TOK_ELSE) advance(p);
     if (p->cur.kind == TOK_ELSE && !p->had_error) {
         advance(p);
         if (p->cur.kind == TOK_IF) {

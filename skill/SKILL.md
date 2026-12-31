@@ -37,8 +37,9 @@ description: Write, check, and run Mountain Goat (.mg) programs — a compact C9
 ## Built-ins (Standard / Goat Alias)
 - Output: `print(...)` / `bleat(...)`
 - Stdin: `input([prompt])` / `sniff([prompt])`
-- Files: `read_file(path)` / `graze(path)`
+- Files: `read_file(path)` / `graze(path)`, `write_file(path, data)` / `carve(path, data)`, `append_file(path, data)` / `stack(path, data)`
 - Lists: `[a, b]`, `list_int()`, `list_float()`, `list_text()`, `list_bool()`, `push(xs, v)` / `hoof(xs, v)`, `sort(xs)` / `ridge(xs)`, `len(x)`, `xs[i]`
 - Text & Base (2..36): `s[i]`, `len(s)`, `str(x)`, `int(x)`, `split(s, sep)`, `contains(s, sub)`, `replace(s, old, new[, count])`, `to_base(n, b)`, `from_base(s, b)`, `convert_base(s, fb, tb)`, `count_char(s, sub)`
-- Browser (`valley` only): `show(...)`, `html(s)`
+- Browser (`valley` only): `show(...)`, `html(s)`, `dom_val(id)`, `dom_set(id, v)`, `dom_html(id, h)`, `store_get(k)`, `store_set(k, v)`
 - HTTP (`herd "http"`): `http.get(url)`, `http.post(url, body)`
+- SQL (`herd "cave"`): `cave.exec(db, sql)`, `cave.query(db, sql)` -> `[text]`, `cave.one(db, sql)`, `cave.esc(s)`

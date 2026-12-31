@@ -4,8 +4,9 @@ a.out
 *.o
 *.out
 
-# Logs, env & OS/editor junk
+# Logs, env, dbs & OS/editor junk
 *.log
+*.db
 .env
 .DS_Store
 .vscode/

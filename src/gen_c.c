@@ -38,6 +38,7 @@ typedef struct {
     FnKind cur_fn_kind;
     bool in_fn;
     bool has_http_herd;
+    bool has_cave_herd;
     bool had_error;
     int loop_depth;
     int tmp_counter;
@@ -215,6 +216,55 @@ static Type infer_call(Gen *g, Expr *e) {
                 return ty_prim(TY_TEXT, false);
             }
         }
+        if (rec->kind == EXPR_IDENT && span_eq_str(g->src, rec->as.ident, "cave")) {
+            if (!g->has_cave_herd) {
+                diag_error(g->file, g->src, g->src_len, e->span,
+                           "missing 'herd \"cave\"'", "add herd \"cave\" at the top of the file");
+                g->had_error = true;
+                return ty_prim(TY_TEXT, false);
+            }
+            if (span_eq_str(g->src, callee, "exec") || span_eq_str(g->src, callee, "one")) {
+                if (e->as.call.arg_count != 2) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "cave.exec/one takes (db, sql)", NULL);
+                    g->had_error = true;
+                    return ty_prim(TY_TEXT, false);
+                }
+                Type t0 = infer_type(g, e->as.call.args[0]);
+                Type t1 = infer_type(g, e->as.call.args[1]);
+                if (!g->had_error && (t0.kind != TY_TEXT || t1.kind != TY_TEXT)) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "cave.exec/one expects (text, text)", NULL);
+                    g->had_error = true;
+                }
+                return ty_prim(TY_TEXT, false);
+            }
+            if (span_eq_str(g->src, callee, "query")) {
+                if (e->as.call.arg_count != 2) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "cave.query takes (db, sql)", NULL);
+                    g->had_error = true;
+                    return ty_prim(TY_TEXT, true);
+                }
+                Type t0 = infer_type(g, e->as.call.args[0]);
+                Type t1 = infer_type(g, e->as.call.args[1]);
+                if (!g->had_error && (t0.kind != TY_TEXT || t1.kind != TY_TEXT)) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "cave.query expects (text, text)", NULL);
+                    g->had_error = true;
+                }
+                return ty_prim(TY_TEXT, true);
+            }
+            if (span_eq_str(g->src, callee, "esc")) {
+                if (e->as.call.arg_count != 1) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "cave.esc takes 1 text argument", NULL);
+                    g->had_error = true;
+                    return ty_prim(TY_TEXT, false);
+                }
+                Type t0 = infer_type(g, e->as.call.args[0]);
+                if (!g->had_error && t0.kind != TY_TEXT) {
+                    diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span, "cave.esc expects text", NULL);
+                    g->had_error = true;
+                }
+                return ty_prim(TY_TEXT, false);
+            }
+        }
         if (rec->kind == EXPR_IDENT && span_eq_str(g->src, rec->as.ident, "beee") &&
             span_eq_str(g->src, callee, "app")) {
             return ty_prim(TY_VOID, false);
@@ -241,6 +291,53 @@ static Type infer_call(Gen *g, Expr *e) {
         for (size_t i = 0; i < e->as.call.arg_count; i++) {
             infer_type(g, e->as.call.args[i]);
             if (g->had_error) return ty_prim(TY_VOID, false);
+        }
+        return ty_prim(TY_VOID, false);
+    }
+    if (span_eq_str(g->src, callee, "dom_val") || span_eq_str(g->src, callee, "store_get")) {
+        if (!g->in_fn || g->cur_fn_kind != FN_VALLEY) {
+            diag_error(g->file, g->src, g->src_len, e->span,
+                       "dom_val()/store_get() can only be called inside a valley function", NULL);
+            g->had_error = true;
+            return ty_prim(TY_TEXT, false);
+        }
+        if (e->as.call.arg_count != 1) {
+            diag_error(g->file, g->src, g->src_len, e->span, "takes 1 text argument", NULL);
+            g->had_error = true;
+            return ty_prim(TY_TEXT, false);
+        }
+        infer_type(g, e->as.call.args[0]);
+        return ty_prim(TY_TEXT, false);
+    }
+    if (span_eq_str(g->src, callee, "dom_set") || span_eq_str(g->src, callee, "dom_html") ||
+        span_eq_str(g->src, callee, "store_set")) {
+        if (!g->in_fn || g->cur_fn_kind != FN_VALLEY) {
+            diag_error(g->file, g->src, g->src_len, e->span,
+                       "dom_set()/dom_html()/store_set() can only be called inside a valley function", NULL);
+            g->had_error = true;
+            return ty_prim(TY_VOID, false);
+        }
+        if (e->as.call.arg_count != 2) {
+            diag_error(g->file, g->src, g->src_len, e->span, "takes 2 text arguments", NULL);
+            g->had_error = true;
+            return ty_prim(TY_VOID, false);
+        }
+        infer_type(g, e->as.call.args[0]);
+        infer_type(g, e->as.call.args[1]);
+        return ty_prim(TY_VOID, false);
+    }
+    if (span_eq_str(g->src, callee, "write_file") || span_eq_str(g->src, callee, "carve") ||
+        span_eq_str(g->src, callee, "append_file") || span_eq_str(g->src, callee, "stack")) {
+        if (e->as.call.arg_count != 2) {
+            diag_error(g->file, g->src, g->src_len, e->span, "takes (path: text, data: text)", NULL);
+            g->had_error = true;
+            return ty_prim(TY_VOID, false);
+        }
+        Type t0 = infer_type(g, e->as.call.args[0]);
+        Type t1 = infer_type(g, e->as.call.args[1]);
+        if (!g->had_error && (t0.kind != TY_TEXT || t1.kind != TY_TEXT)) {
+            diag_error(g->file, g->src, g->src_len, e->span, "expects (text, text)", NULL);
+            g->had_error = true;
         }
         return ty_prim(TY_VOID, false);
     }
@@ -751,6 +848,55 @@ static void emit_expr(Gen *g, Expr *e) {
                     fputc(')', g->out);
                     break;
                 }
+            }
+            if (e->as.call.receiver && e->as.call.receiver->kind == EXPR_IDENT &&
+                span_eq_str(g->src, e->as.call.receiver->as.ident, "cave")) {
+                if (span_eq_str(g->src, callee, "exec")) {
+                    fputs("mg_cave_exec(", g->out);
+                    emit_expr(g, e->as.call.args[0]);
+                    fputs(", ", g->out);
+                    emit_expr(g, e->as.call.args[1]);
+                    fputc(')', g->out);
+                    break;
+                }
+                if (span_eq_str(g->src, callee, "query")) {
+                    fputs("mg_cave_query(", g->out);
+                    emit_expr(g, e->as.call.args[0]);
+                    fputs(", ", g->out);
+                    emit_expr(g, e->as.call.args[1]);
+                    fputc(')', g->out);
+                    break;
+                }
+                if (span_eq_str(g->src, callee, "one")) {
+                    fputs("mg_cave_one(", g->out);
+                    emit_expr(g, e->as.call.args[0]);
+                    fputs(", ", g->out);
+                    emit_expr(g, e->as.call.args[1]);
+                    fputc(')', g->out);
+                    break;
+                }
+                if (span_eq_str(g->src, callee, "esc")) {
+                    fputs("mg_cave_esc(", g->out);
+                    emit_expr(g, e->as.call.args[0]);
+                    fputc(')', g->out);
+                    break;
+                }
+            }
+            if (!e->as.call.receiver && (span_eq_str(g->src, callee, "write_file") || span_eq_str(g->src, callee, "carve"))) {
+                fputs("mg_write_file(", g->out);
+                emit_expr(g, e->as.call.args[0]);
+                fputs(", ", g->out);
+                emit_expr(g, e->as.call.args[1]);
+                fputc(')', g->out);
+                break;
+            }
+            if (!e->as.call.receiver && (span_eq_str(g->src, callee, "append_file") || span_eq_str(g->src, callee, "stack"))) {
+                fputs("mg_append_file(", g->out);
+                emit_expr(g, e->as.call.args[0]);
+                fputs(", ", g->out);
+                emit_expr(g, e->as.call.args[1]);
+                fputc(')', g->out);
+                break;
             }
             if (!e->as.call.receiver && span_eq_str(g->src, callee, "len")) {
                 Type t = infer_type(g, e->as.call.args[0]);
@@ -1322,14 +1468,14 @@ static void emit_list_decl(FILE *out, const char *suffix, const char *ctype) {
         ctype, suffix, suffix, suffix, ctype, ctype);
 }
 
-static void emit_runtime(FILE *out, bool with_http, bool with_server) {
+static void emit_runtime(FILE *out, bool with_http, bool with_cave, bool with_server) {
     if (!out) return;
     fputs("#define _POSIX_C_SOURCE 200809L\n"
           "#include <stdio.h>\n"
           "#include <stdlib.h>\n"
           "#include <stdbool.h>\n"
           "#include <string.h>\n", out);
-    if (with_http) {
+    if (with_http || with_cave) {
         fputs("#include <unistd.h>\n"
               "#include <sys/wait.h>\n", out);
     }
@@ -1434,7 +1580,54 @@ static void emit_runtime(FILE *out, bool with_http, bool with_server) {
           "    long long c = 0; const char *p = s;\n"
           "    while ((p = strstr(p, sub)) != NULL) { c++; p += sl; }\n"
           "    return c;\n"
+          "}\n"
+          "static void mg_write_file(const char *path, const char *data) {\n"
+          "    FILE *f = fopen(path, \"wb\"); if (!f) return; fwrite(data, 1, strlen(data), f); fclose(f);\n"
+          "}\n"
+          "static void mg_append_file(const char *path, const char *data) {\n"
+          "    FILE *f = fopen(path, \"ab\"); if (!f) return; fwrite(data, 1, strlen(data), f); fclose(f);\n"
           "}\n\n", out);
+
+    if (with_cave) {
+        fputs("static const char *mg_cave_exec(const char *db, const char *sql) {\n"
+              "    int fds[2]; if (pipe(fds) != 0) return \"\";\n"
+              "    pid_t pid = fork();\n"
+              "    if (pid == 0) { close(fds[0]); dup2(fds[1], STDOUT_FILENO); close(fds[1]);\n"
+              "        char *argv[] = { \"sqlite3\", (char *)db, (char *)sql, NULL };\n"
+              "        execvp(\"sqlite3\", argv); _exit(127); }\n"
+              "    close(fds[1]);\n"
+              "    size_t cap = 4096, len = 0; char *buf = malloc(cap);\n"
+              "    for (;;) {\n"
+              "        if (len + 1024 > cap) { cap *= 2; buf = realloc(buf, cap); }\n"
+              "        ssize_t n = read(fds[0], buf + len, cap - len - 1);\n"
+              "        if (n <= 0) break;\n"
+              "        len += (size_t)n;\n"
+              "    }\n"
+              "    close(fds[0]); waitpid(pid, NULL, 0); buf[len] = '\\0'; return buf;\n"
+              "}\n"
+              "static MgList_text mg_cave_query(const char *db, const char *sql) {\n"
+              "    const char *raw = mg_cave_exec(db, sql); MgList_text out = {0};\n"
+              "    const char *p = raw;\n"
+              "    while (*p) {\n"
+              "        const char *nl = strchr(p, '\\n');\n"
+              "        size_t len = nl ? (size_t)(nl - p) : strlen(p);\n"
+              "        if (len > 0) { char *row = malloc(len + 1); memcpy(row, p, len); row[len] = '\\0'; mg_push_text(&out, row); }\n"
+              "        if (!nl) break; p = nl + 1;\n"
+              "    }\n"
+              "    return out;\n"
+              "}\n"
+              "static const char *mg_cave_one(const char *db, const char *sql) {\n"
+              "    const char *raw = mg_cave_exec(db, sql);\n"
+              "    const char *nl = strchr(raw, '\\n');\n"
+              "    size_t len = nl ? (size_t)(nl - raw) : strlen(raw);\n"
+              "    char *r = malloc(len + 1); memcpy(r, raw, len); r[len] = '\\0'; return r;\n"
+              "}\n"
+              "static const char *mg_cave_esc(const char *s) {\n"
+              "    size_t n = strlen(s); char *r = malloc(n * 2 + 1); size_t j = 0;\n"
+              "    for (size_t i = 0; i < n; i++) { if (s[i] == '\\'') r[j++] = '\\''; r[j++] = s[i]; }\n"
+              "    r[j] = '\\0'; return r;\n"
+              "}\n\n", out);
+    }
 
     if (with_http) {
         fputs("static const char *mg_run_curl(char *const argv[]) {\n"
@@ -1482,10 +1675,22 @@ static void emit_runtime(FILE *out, bool with_http, bool with_server) {
               "static bool mg_json_bool(const char *json, const char *key) {\n"
               "    const char *p = mg_json_find(json, key); return p && strncmp(p, \"true\", 4) == 0;\n"
               "}\n"
+              "static const char *mg_json_escape(const char *s) {\n"
+              "    size_t n = strlen(s); char *r = malloc(n * 2 + 1); size_t j = 0;\n"
+              "    for (size_t i = 0; i < n; i++) {\n"
+              "        char c = s[i];\n"
+              "        if (c == '\"' || c == '\\\\') { r[j++] = '\\\\'; r[j++] = c; }\n"
+              "        else if (c == '\\n') { r[j++] = '\\\\'; r[j++] = 'n'; }\n"
+              "        else if (c == '\\r') { r[j++] = '\\\\'; r[j++] = 'r'; }\n"
+              "        else if (c == '\\t') { r[j++] = '\\\\'; r[j++] = 't'; }\n"
+              "        else r[j++] = c;\n"
+              "    }\n"
+              "    r[j] = '\\0'; return r;\n"
+              "}\n"
               "static void mg_send(int fd, const char *ctype, const char *body) {\n"
               "    char hdr[512];\n"
               "    int hl = snprintf(hdr, sizeof(hdr), \"HTTP/1.1 200 OK\\r\\nContent-Type: %s\\r\\nContent-Length: %zu\\r\\nConnection: close\\r\\n\\r\\n\", ctype, strlen(body));\n"
-              "    (void)write(fd, hdr, (size_t)hl); (void)write(fd, body, strlen(body));\n"
+              "    ssize_t _w1 = write(fd, hdr, (size_t)hl); ssize_t _w2 = write(fd, body, strlen(body)); (void)_w1; (void)_w2;\n"
               "}\n\n", out);
     }
 }
@@ -1530,8 +1735,10 @@ static void emit_json_return(Gen *g, Type ret) {
     } else if (ret.kind == TY_BOOL) {
         fputs("        mg_send(cfd, \"application/json\", _res ? \"true\" : \"false\");\n", g->out);
     } else if (ret.kind == TY_TEXT) {
-        fputs("        char jbuf[4096]; snprintf(jbuf, sizeof(jbuf), \"\\\"%s\\\"\", _res);\n"
-              "        mg_send(cfd, \"application/json\", jbuf);\n", g->out);
+        fputs("        const char *_esc = mg_json_escape(_res);\n"
+              "        size_t _jcap = strlen(_esc) + 4; char *jbuf = malloc(_jcap);\n"
+              "        snprintf(jbuf, _jcap, \"\\\"%s\\\"\", _esc);\n"
+              "        mg_send(cfd, \"application/json\", jbuf); free(jbuf);\n", g->out);
     } else if (ret.kind == TY_STONE) {
         StoneDecl *st = &g->prog->stones[ret.stone_idx];
         fputs("        char jbuf[4096]; snprintf(jbuf, sizeof(jbuf), \"{", g->out);
@@ -1552,7 +1759,9 @@ static void emit_json_return(Gen *g, Type ret) {
             Span fn = st->fields[i].name;
             if (ft.kind == TY_BOOL) {
                 fprintf(g->out, ", _res.%.*s ? \"true\" : \"false\"", (int)fn.len, g->src + fn.start);
-            } else if (ft.kind == TY_INT || ft.kind == TY_FLOAT || ft.kind == TY_TEXT) {
+            } else if (ft.kind == TY_TEXT) {
+                fprintf(g->out, ", mg_json_escape(_res.%.*s)", (int)fn.len, g->src + fn.start);
+            } else if (ft.kind == TY_INT || ft.kind == TY_FLOAT) {
                 fprintf(g->out, ", _res.%.*s", (int)fn.len, g->src + fn.start);
             }
         }
@@ -1565,8 +1774,10 @@ static void emit_json_return(Gen *g, Type ret) {
 bool gen_c(const char *file, const char *src, size_t src_len,
            const Program *prog, FILE *out) {
     bool has_http = false;
+    bool has_cave = false;
     for (size_t i = 0; i < prog->herd_count; i++) {
         if (herd_matches(src, prog->herds[i], "http")) has_http = true;
+        if (herd_matches(src, prog->herds[i], "cave")) has_cave = true;
     }
 
     bool has_app = false;
@@ -1580,10 +1791,10 @@ bool gen_c(const char *file, const char *src, size_t src_len,
 
     Gen g = {
         .file = file, .src = src, .src_len = src_len,
-        .prog = prog, .out = out, .has_http_herd = has_http, .had_error = false
+        .prog = prog, .out = out, .has_http_herd = has_http, .has_cave_herd = has_cave, .had_error = false
     };
 
-    emit_runtime(out, has_http, has_app);
+    emit_runtime(out, has_http, has_cave, has_app);
 
     // 1. Emit & validate stones + stone list types
     for (size_t i = 0; i < prog->stone_count && !g.had_error; i++) {
