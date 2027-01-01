@@ -1,8 +1,8 @@
 {
   "name": "mountain-goat",
   "displayName": "Mountain Goat (.mg)",
-  "description": "Syntax highlighting, bracket matching, and snippets for Mountain Goat (.mg).",
-  "version": "1.0.0",
+  "description": "Syntax highlighting, Run button, live error diagnostics, and snippets for Mountain Goat (.mg).",
+  "version": "1.1.0",
   "publisher": "katsyka",
   "license": "MIT",
   "repository": {
@@ -16,6 +16,10 @@
   "categories": [
     "Programming Languages"
   ],
+  "activationEvents": [
+    "onLanguage:mg"
+  ],
+  "main": "./extension.js",
   "contributes": {
     "languages": [
       {
@@ -41,6 +45,36 @@
       {
         "language": "mg",
         "path": "./snippets/mg.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "mg.run",
+        "title": "Run Mountain Goat File",
+        "category": "Mountain Goat",
+        "icon": "$(play)"
+      },
+      {
+        "command": "mg.check",
+        "title": "Check Mountain Goat File",
+        "category": "Mountain Goat"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "when": "resourceLangId == mg",
+          "command": "mg.run",
+          "group": "navigation"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "mg.run",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n",
+        "when": "editorLangId == mg"
       }
     ]
   }
