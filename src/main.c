@@ -1,6 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include "lexer.h"
 #include "diag.h"
 #include "ast.h"
@@ -201,6 +204,10 @@ static bool compile_with_herds(const char *path, char **out_src, size_t *out_len
 }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    SetConsoleOutputCP(65001);
+    SetConsoleCP(65001);
+#endif
     enum { MODE_RUN, MODE_CHECK, MODE_OUTLINE, MODE_BUILD, MODE_EMIT_C, MODE_TOKENS } mode = MODE_RUN;
     const char *path = NULL;
     const char *out_bin = "a.out";

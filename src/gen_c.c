@@ -2233,7 +2233,12 @@ bool gen_c(const char *file, const char *src, size_t src_len,
     }
 
     // 5. Emit main()
-    if (out) fputs("int main(void) {\n", out);
+    if (out) {
+        fputs("int main(void) {\n"
+              "#ifdef _WIN32\n"
+              "    SetConsoleOutputCP(65001); SetConsoleCP(65001);\n"
+              "#endif\n", out);
+    }
     for (size_t i = 0; i < prog->stmt_count && !g.had_error; i++) {
         if (is_beee_app(src, prog->stmts[i], NULL)) {
             if (out) fprintf(out, "    mg_serve(%lld);\n", app_cfg.port);

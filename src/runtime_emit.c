@@ -807,6 +807,10 @@ void emit_runtime(FILE *out, bool with_http, bool with_cave,
               "#include <netinet/in.h>\n"
               "#define mg_close_sock close\n"
               "#endif\n", out);
+    } else {
+        fputs("#ifdef _WIN32\n"
+              "#include <windows.h>\n"
+              "#endif\n", out);
     }
     fputc('\n', out);
 
