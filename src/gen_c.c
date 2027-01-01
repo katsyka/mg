@@ -1,5 +1,6 @@
 #include "gen_c.h"
 #include "gen_js.h"
+#include "runtime_emit.h"
 #include "diag.h"
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +18,7 @@ typedef struct {
     TypeKind kind;
     int stone_idx; // >= 0 when kind == TY_STONE
     bool is_list;
+    bool is_map;
 } Type;
 
 typedef struct {
@@ -39,18 +41,25 @@ typedef struct {
     bool in_fn;
     bool has_http_herd;
     bool has_cave_herd;
+    bool has_crypto_herd;
+    bool has_json_herd;
     bool had_error;
     int loop_depth;
     int tmp_counter;
 } Gen;
 
 static Type ty_prim(TypeKind k, bool is_list) {
-    Type t = { .kind = k, .stone_idx = -1, .is_list = is_list };
+    Type t = { .kind = k, .stone_idx = -1, .is_list = is_list, .is_map = false };
+    return t;
+}
+
+static Type ty_map(TypeKind k) {
+    Type t = { .kind = k, .stone_idx = -1, .is_list = false, .is_map = true };
     return t;
 }
 
 static bool type_eq(Type a, Type b) {
-    return a.kind == b.kind && a.is_list == b.is_list &&
+    return a.kind == b.kind && a.is_list == b.is_list && a.is_map == b.is_map &&
            (a.kind != TY_STONE || a.stone_idx == b.stone_idx);
 }
 
@@ -126,6 +135,7 @@ static Type resolve_type_ref(Gen *g, Span s, bool is_list) {
 static const char *type_label(Gen *g, Type t) {
     (void)g;
     if (t.is_list) return "list";
+    if (t.is_map) return "map";
     switch (t.kind) {
         case TY_VOID:  return "void";
         case TY_INT:   return "int";
@@ -159,6 +169,11 @@ static void emit_c_type(Gen *g, Type t) {
         emit_list_suffix(g, t);
         return;
     }
+    if (t.is_map) {
+        fputs("MgMap_", g->out);
+        emit_list_suffix(g, t);
+        return;
+    }
     switch (t.kind) {
         case TY_VOID:  fputs("void", g->out); break;
         case TY_INT:   fputs("long long", g->out); break;
@@ -189,8 +204,8 @@ static Type infer_call(Gen *g, Expr *e) {
                 return ty_prim(TY_TEXT, false);
             }
             if (span_eq_str(g->src, callee, "get")) {
-                if (e->as.call.arg_count != 1) {
-                    diag_error(g->file, g->src, g->src_len, e->span, "http.get() takes 1 url argument", NULL);
+                if (e->as.call.arg_count < 1 || e->as.call.arg_count > 2) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "http.get() takes (url[, header])", NULL);
                     g->had_error = true;
                     return ty_prim(TY_TEXT, false);
                 }
@@ -199,11 +214,18 @@ static Type infer_call(Gen *g, Expr *e) {
                     diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span, "url must be text", NULL);
                     g->had_error = true;
                 }
+                if (!g->had_error && e->as.call.arg_count == 2) {
+                    Type ht = infer_type(g, e->as.call.args[1]);
+                    if (!g->had_error && ht.kind != TY_TEXT) {
+                        diag_error(g->file, g->src, g->src_len, e->as.call.args[1]->span, "header must be text", NULL);
+                        g->had_error = true;
+                    }
+                }
                 return ty_prim(TY_TEXT, false);
             }
             if (span_eq_str(g->src, callee, "post")) {
-                if (e->as.call.arg_count != 2) {
-                    diag_error(g->file, g->src, g->src_len, e->span, "http.post() takes (url, body)", NULL);
+                if (e->as.call.arg_count < 2 || e->as.call.arg_count > 3) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "http.post() takes (url, body[, header])", NULL);
                     g->had_error = true;
                     return ty_prim(TY_TEXT, false);
                 }
@@ -213,8 +235,86 @@ static Type infer_call(Gen *g, Expr *e) {
                     diag_error(g->file, g->src, g->src_len, e->span, "http.post() expects (text, text)", NULL);
                     g->had_error = true;
                 }
+                if (!g->had_error && e->as.call.arg_count == 3) {
+                    Type ht = infer_type(g, e->as.call.args[2]);
+                    if (!g->had_error && ht.kind != TY_TEXT) {
+                        diag_error(g->file, g->src, g->src_len, e->as.call.args[2]->span, "header must be text", NULL);
+                        g->had_error = true;
+                    }
+                }
                 return ty_prim(TY_TEXT, false);
             }
+        }
+        if (rec->kind == EXPR_IDENT && span_eq_str(g->src, rec->as.ident, "crypto")) {
+            if (!g->has_crypto_herd) {
+                diag_error(g->file, g->src, g->src_len, e->span,
+                           "missing 'herd \"crypto\"'", "add herd \"crypto\" at the top of the file");
+                g->had_error = true;
+                return ty_prim(TY_TEXT, false);
+            }
+            if (span_eq_str(g->src, callee, "sha256") || span_eq_str(g->src, callee, "hash_pass")) {
+                if (e->as.call.arg_count != 1) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "expects 1 text argument", NULL);
+                    g->had_error = true;
+                    return ty_prim(TY_TEXT, false);
+                }
+                Type t0 = infer_type(g, e->as.call.args[0]);
+                if (!g->had_error && t0.kind != TY_TEXT) {
+                    diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span, "expects text", NULL);
+                    g->had_error = true;
+                }
+                return ty_prim(TY_TEXT, false);
+            }
+            if (span_eq_str(g->src, callee, "rand_hex")) {
+                if (e->as.call.arg_count != 1) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "crypto.rand_hex() takes (bytes: int)", NULL);
+                    g->had_error = true;
+                    return ty_prim(TY_TEXT, false);
+                }
+                Type t0 = infer_type(g, e->as.call.args[0]);
+                if (!g->had_error && t0.kind != TY_INT) {
+                    diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span, "expects int", NULL);
+                    g->had_error = true;
+                }
+                return ty_prim(TY_TEXT, false);
+            }
+            if (span_eq_str(g->src, callee, "verify_pass")) {
+                if (e->as.call.arg_count != 2) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "crypto.verify_pass() takes (pass, stored)", NULL);
+                    g->had_error = true;
+                    return ty_prim(TY_BOOL, false);
+                }
+                Type t0 = infer_type(g, e->as.call.args[0]);
+                Type t1 = infer_type(g, e->as.call.args[1]);
+                if (!g->had_error && (t0.kind != TY_TEXT || t1.kind != TY_TEXT)) {
+                    diag_error(g->file, g->src, g->src_len, e->span, "expects (text, text)", NULL);
+                    g->had_error = true;
+                }
+                return ty_prim(TY_BOOL, false);
+            }
+        }
+        if (rec->kind == EXPR_IDENT && span_eq_str(g->src, rec->as.ident, "json")) {
+            if (!g->has_json_herd) {
+                diag_error(g->file, g->src, g->src_len, e->span,
+                           "missing 'herd \"json\"'", "add herd \"json\" at the top of the file");
+                g->had_error = true;
+                return ty_prim(TY_TEXT, false);
+            }
+            if (e->as.call.arg_count != 2) {
+                diag_error(g->file, g->src, g->src_len, e->span, "json.* takes (raw: text, path: text)", NULL);
+                g->had_error = true;
+                return ty_prim(TY_TEXT, false);
+            }
+            Type t0 = infer_type(g, e->as.call.args[0]);
+            Type t1 = infer_type(g, e->as.call.args[1]);
+            if (!g->had_error && (t0.kind != TY_TEXT || t1.kind != TY_TEXT)) {
+                diag_error(g->file, g->src, g->src_len, e->span, "json.* expects (text, text)", NULL);
+                g->had_error = true;
+            }
+            if (span_eq_str(g->src, callee, "int") || span_eq_str(g->src, callee, "len")) return ty_prim(TY_INT, false);
+            if (span_eq_str(g->src, callee, "float")) return ty_prim(TY_FLOAT, false);
+            if (span_eq_str(g->src, callee, "bool") || span_eq_str(g->src, callee, "has")) return ty_prim(TY_BOOL, false);
+            if (span_eq_str(g->src, callee, "get")) return ty_prim(TY_TEXT, false);
         }
         if (rec->kind == EXPR_IDENT && span_eq_str(g->src, rec->as.ident, "cave")) {
             if (!g->has_cave_herd) {
@@ -266,7 +366,7 @@ static Type infer_call(Gen *g, Expr *e) {
             }
         }
         if (rec->kind == EXPR_IDENT && span_eq_str(g->src, rec->as.ident, "beee") &&
-            span_eq_str(g->src, callee, "app")) {
+            (span_eq_str(g->src, callee, "app") || span_eq_str(g->src, callee, "route"))) {
             return ty_prim(TY_VOID, false);
         }
         diag_error(g->file, g->src, g->src_len, e->span, "unknown method call", NULL);
@@ -341,6 +441,69 @@ static Type infer_call(Gen *g, Expr *e) {
         }
         return ty_prim(TY_VOID, false);
     }
+    if (span_eq_str(g->src, callee, "url_path")) {
+        if (!g->in_fn || g->cur_fn_kind != FN_VALLEY) {
+            diag_error(g->file, g->src, g->src_len, e->span, "url_path() can only be called inside a valley function", NULL);
+            g->had_error = true;
+        }
+        return ty_prim(TY_TEXT, false);
+    }
+    if (span_eq_str(g->src, callee, "query_param") || span_eq_str(g->src, callee, "go")) {
+        if (!g->in_fn || g->cur_fn_kind != FN_VALLEY) {
+            diag_error(g->file, g->src, g->src_len, e->span, "query_param()/go() can only be called inside a valley function", NULL);
+            g->had_error = true;
+            return ty_prim(TY_TEXT, false);
+        }
+        if (e->as.call.arg_count != 1) {
+            diag_error(g->file, g->src, g->src_len, e->span, "takes 1 text argument", NULL);
+            g->had_error = true;
+        } else {
+            infer_type(g, e->as.call.args[0]);
+        }
+        return span_eq_str(g->src, callee, "go") ? ty_prim(TY_VOID, false) : ty_prim(TY_TEXT, false);
+    }
+    if (span_eq_str(g->src, callee, "on")) {
+        if (!g->in_fn || g->cur_fn_kind != FN_VALLEY) {
+            diag_error(g->file, g->src, g->src_len, e->span, "on() can only be called inside a valley function", NULL);
+            g->had_error = true;
+            return ty_prim(TY_VOID, false);
+        }
+        if (e->as.call.arg_count != 3 || e->as.call.args[2]->kind != EXPR_IDENT) {
+            diag_error(g->file, g->src, g->src_len, e->span, "on() takes (id: text, event: text, handler_fn)", NULL);
+            g->had_error = true;
+            return ty_prim(TY_VOID, false);
+        }
+        infer_type(g, e->as.call.args[0]);
+        infer_type(g, e->as.call.args[1]);
+        int fidx = find_fn(g, e->as.call.args[2]->as.ident);
+        if (fidx < 0 || g->prog->fns[fidx].param_count != 0) {
+            diag_error(g->file, g->src, g->src_len, e->as.call.args[2]->span,
+                       "on() handler must be a 0-arg valley/fn function", NULL);
+            g->had_error = true;
+        }
+        return ty_prim(TY_VOID, false);
+    }
+    if (span_eq_str(g->src, callee, "req_path")) {
+        if (e->as.call.arg_count != 0) {
+            diag_error(g->file, g->src, g->src_len, e->span, "req_path() takes 0 arguments", NULL);
+            g->had_error = true;
+        }
+        return ty_prim(TY_TEXT, false);
+    }
+    if (span_eq_str(g->src, callee, "req_query") || span_eq_str(g->src, callee, "req_header") ||
+        span_eq_str(g->src, callee, "req_cookie")) {
+        if (e->as.call.arg_count != 1) {
+            diag_error(g->file, g->src, g->src_len, e->span, "takes 1 text argument", NULL);
+            g->had_error = true;
+            return ty_prim(TY_TEXT, false);
+        }
+        Type t0 = infer_type(g, e->as.call.args[0]);
+        if (!g->had_error && t0.kind != TY_TEXT) {
+            diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span, "expects text", NULL);
+            g->had_error = true;
+        }
+        return ty_prim(TY_TEXT, false);
+    }
     if (span_eq_str(g->src, callee, "len")) {
         if (e->as.call.arg_count != 1) {
             diag_error(g->file, g->src, g->src_len, e->span, "len() takes 1 argument", "len(x)");
@@ -348,9 +511,9 @@ static Type infer_call(Gen *g, Expr *e) {
             return ty_prim(TY_INT, false);
         }
         Type t = infer_type(g, e->as.call.args[0]);
-        if (!g->had_error && t.kind != TY_TEXT && !t.is_list) {
+        if (!g->had_error && t.kind != TY_TEXT && !t.is_list && !t.is_map) {
             diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span,
-                       "len() expects text or a list", NULL);
+                       "len() expects text, list, or map", NULL);
             g->had_error = true;
         }
         return ty_prim(TY_INT, false);
@@ -479,6 +642,132 @@ static Type infer_call(Gen *g, Expr *e) {
     if (span_eq_str(g->src, callee, "list_float")) return ty_prim(TY_FLOAT, true);
     if (span_eq_str(g->src, callee, "list_text"))  return ty_prim(TY_TEXT, true);
     if (span_eq_str(g->src, callee, "list_bool"))  return ty_prim(TY_BOOL, true);
+    if (span_eq_str(g->src, callee, "list")) {
+        if (e->as.call.arg_count != 1 || e->as.call.args[0]->kind != EXPR_IDENT) {
+            diag_error(g->file, g->src, g->src_len, e->span, "list() takes 1 type name", "list(Post)");
+            g->had_error = true;
+            return ty_prim(TY_INT, true);
+        }
+        return resolve_type_ref(g, e->as.call.args[0]->as.ident, true);
+    }
+    if (span_eq_str(g->src, callee, "map_int"))   return ty_map(TY_INT);
+    if (span_eq_str(g->src, callee, "map_float")) return ty_map(TY_FLOAT);
+    if (span_eq_str(g->src, callee, "map_text"))  return ty_map(TY_TEXT);
+    if (span_eq_str(g->src, callee, "map_bool"))  return ty_map(TY_BOOL);
+    if (span_eq_str(g->src, callee, "map")) {
+        if (e->as.call.arg_count != 1 || e->as.call.args[0]->kind != EXPR_IDENT) {
+            diag_error(g->file, g->src, g->src_len, e->span, "map() takes 1 value type name", "map(text)");
+            g->had_error = true;
+            return ty_map(TY_TEXT);
+        }
+        Type vt = resolve_type_ref(g, e->as.call.args[0]->as.ident, false);
+        if (!g->had_error && vt.kind == TY_STONE) {
+            diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span, "map() supports int, float, text, bool", NULL);
+            g->had_error = true;
+        }
+        vt.is_map = true;
+        return vt;
+    }
+    if (span_eq_str(g->src, callee, "has") || span_eq_str(g->src, callee, "del")) {
+        bool is_has = span_eq_str(g->src, callee, "has");
+        if (e->as.call.arg_count != 2) {
+            diag_error(g->file, g->src, g->src_len, e->span, "takes (map, key: text)", NULL);
+            g->had_error = true;
+            return is_has ? ty_prim(TY_BOOL, false) : ty_prim(TY_VOID, false);
+        }
+        Type mt = infer_type(g, e->as.call.args[0]);
+        Type kt = infer_type(g, e->as.call.args[1]);
+        if (!g->had_error && (!mt.is_map || kt.kind != TY_TEXT)) {
+            diag_error(g->file, g->src, g->src_len, e->span, "expects (map, text)", NULL);
+            g->had_error = true;
+        }
+        return is_has ? ty_prim(TY_BOOL, false) : ty_prim(TY_VOID, false);
+    }
+    if (span_eq_str(g->src, callee, "keys")) {
+        if (e->as.call.arg_count != 1) {
+            diag_error(g->file, g->src, g->src_len, e->span, "keys() takes (map)", NULL);
+            g->had_error = true;
+            return ty_prim(TY_TEXT, true);
+        }
+        Type mt = infer_type(g, e->as.call.args[0]);
+        if (!g->had_error && !mt.is_map) {
+            diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span, "keys() expects a map", NULL);
+            g->had_error = true;
+        }
+        return ty_prim(TY_TEXT, true);
+    }
+    if (span_eq_str(g->src, callee, "trim") || span_eq_str(g->src, callee, "lower") ||
+        span_eq_str(g->src, callee, "upper") || span_eq_str(g->src, callee, "html_esc")) {
+        if (e->as.call.arg_count != 1) {
+            diag_error(g->file, g->src, g->src_len, e->span, "takes 1 text argument", NULL);
+            g->had_error = true;
+            return ty_prim(TY_TEXT, false);
+        }
+        Type t0 = infer_type(g, e->as.call.args[0]);
+        if (!g->had_error && t0.kind != TY_TEXT) {
+            diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span, "expects text", NULL);
+            g->had_error = true;
+        }
+        return ty_prim(TY_TEXT, false);
+    }
+    if (span_eq_str(g->src, callee, "starts_with") || span_eq_str(g->src, callee, "ends_with") ||
+        span_eq_str(g->src, callee, "index_of")) {
+        bool is_idx = span_eq_str(g->src, callee, "index_of");
+        if (e->as.call.arg_count != 2) {
+            diag_error(g->file, g->src, g->src_len, e->span, "takes (text, text)", NULL);
+            g->had_error = true;
+            return is_idx ? ty_prim(TY_INT, false) : ty_prim(TY_BOOL, false);
+        }
+        Type t0 = infer_type(g, e->as.call.args[0]);
+        Type t1 = infer_type(g, e->as.call.args[1]);
+        if (!g->had_error && (t0.kind != TY_TEXT || t1.kind != TY_TEXT)) {
+            diag_error(g->file, g->src, g->src_len, e->span, "expects (text, text)", NULL);
+            g->had_error = true;
+        }
+        return is_idx ? ty_prim(TY_INT, false) : ty_prim(TY_BOOL, false);
+    }
+    if (span_eq_str(g->src, callee, "slice")) {
+        if (e->as.call.arg_count != 3) {
+            diag_error(g->file, g->src, g->src_len, e->span, "slice() takes (text, start: int, end: int)", NULL);
+            g->had_error = true;
+            return ty_prim(TY_TEXT, false);
+        }
+        Type t0 = infer_type(g, e->as.call.args[0]);
+        Type t1 = infer_type(g, e->as.call.args[1]);
+        Type t2 = infer_type(g, e->as.call.args[2]);
+        if (!g->had_error && (t0.kind != TY_TEXT || t1.kind != TY_INT || t2.kind != TY_INT)) {
+            diag_error(g->file, g->src, g->src_len, e->span, "slice() expects (text, int, int)", NULL);
+            g->had_error = true;
+        }
+        return ty_prim(TY_TEXT, false);
+    }
+    if (span_eq_str(g->src, callee, "now")) {
+        if (e->as.call.arg_count != 0) {
+            diag_error(g->file, g->src, g->src_len, e->span, "now() takes 0 arguments", NULL);
+            g->had_error = true;
+        }
+        return ty_prim(TY_INT, false);
+    }
+    if (span_eq_str(g->src, callee, "env")) {
+        if (e->as.call.arg_count < 1 || e->as.call.arg_count > 2) {
+            diag_error(g->file, g->src, g->src_len, e->span, "env() takes (key: text[, default: text])", NULL);
+            g->had_error = true;
+            return ty_prim(TY_TEXT, false);
+        }
+        Type t0 = infer_type(g, e->as.call.args[0]);
+        if (!g->had_error && t0.kind != TY_TEXT) {
+            diag_error(g->file, g->src, g->src_len, e->as.call.args[0]->span, "env() key must be text", NULL);
+            g->had_error = true;
+        }
+        if (!g->had_error && e->as.call.arg_count == 2) {
+            Type t1 = infer_type(g, e->as.call.args[1]);
+            if (!g->had_error && t1.kind != TY_TEXT) {
+                diag_error(g->file, g->src, g->src_len, e->as.call.args[1]->span, "env() default must be text", NULL);
+                g->had_error = true;
+            }
+        }
+        return ty_prim(TY_TEXT, false);
+    }
     if (span_eq_str(g->src, callee, "sort") || span_eq_str(g->src, callee, "ridge")) {
         if (e->as.call.arg_count != 1) {
             diag_error(g->file, g->src, g->src_len, e->span, "sort() takes 1 list argument", NULL);
@@ -734,6 +1023,15 @@ static Type infer_type(Gen *g, Expr *e) {
             Type lt = infer_type(g, e->as.index.target);
             Type it = infer_type(g, e->as.index.index);
             if (g->had_error) return ty_prim(TY_INT, false);
+            if (lt.is_map) {
+                if (it.kind != TY_TEXT || it.is_list || it.is_map) {
+                    diag_error(g->file, g->src, g->src_len, e->as.index.index->span, "map key must be text", NULL);
+                    g->had_error = true;
+                    return ty_prim(TY_TEXT, false);
+                }
+                lt.is_map = false;
+                return lt;
+            }
             if (it.kind != TY_INT || it.is_list) {
                 diag_error(g->file, g->src, g->src_len, e->as.index.index->span, "index must be int", NULL);
                 g->had_error = true;
@@ -743,7 +1041,7 @@ static Type infer_type(Gen *g, Expr *e) {
                 return ty_prim(TY_TEXT, false);
             }
             if (!lt.is_list) {
-                diag_error(g->file, g->src, g->src_len, e->span, "indexing requires a list or text", NULL);
+                diag_error(g->file, g->src, g->src_len, e->span, "indexing requires a list, map, or text", NULL);
                 g->had_error = true;
                 return ty_prim(TY_INT, false);
             }
@@ -755,12 +1053,15 @@ static Type infer_type(Gen *g, Expr *e) {
 }
 
 static void emit_string_lit(Gen *g, Span s) {
-    const char *raw = g->src + s.start + 1;
-    size_t len = s.len >= 2 ? s.len - 2 : 0;
+    bool triple = s.len >= 6 && memcmp(g->src + s.start, "\"\"\"", 3) == 0;
+    const char *raw = g->src + s.start + (triple ? 3 : 1);
+    size_t len = triple ? (s.len - 6) : (s.len >= 2 ? s.len - 2 : 0);
     fputc('"', g->out);
     for (size_t i = 0; i < len; i++) {
         char c = raw[i];
-        if (c == '"' && (i == 0 || raw[i - 1] != '\\')) fputs("\\\"", g->out);
+        if (c == '\n') fputs("\\n", g->out);
+        else if (c == '\r') {}
+        else if (c == '"' && (i == 0 || raw[i - 1] != '\\')) fputs("\\\"", g->out);
         else fputc(c, g->out);
     }
     fputc('"', g->out);
@@ -837,6 +1138,9 @@ static void emit_expr(Gen *g, Expr *e) {
                 if (span_eq_str(g->src, callee, "get")) {
                     fputs("mg_http_get(", g->out);
                     emit_expr(g, e->as.call.args[0]);
+                    fputs(", ", g->out);
+                    if (e->as.call.arg_count == 2) emit_expr(g, e->as.call.args[1]);
+                    else fputs("\"\"", g->out);
                     fputc(')', g->out);
                     break;
                 }
@@ -845,9 +1149,32 @@ static void emit_expr(Gen *g, Expr *e) {
                     emit_expr(g, e->as.call.args[0]);
                     fputs(", ", g->out);
                     emit_expr(g, e->as.call.args[1]);
+                    fputs(", ", g->out);
+                    if (e->as.call.arg_count == 3) emit_expr(g, e->as.call.args[2]);
+                    else fputs("\"\"", g->out);
                     fputc(')', g->out);
                     break;
                 }
+            }
+            if (e->as.call.receiver && e->as.call.receiver->kind == EXPR_IDENT &&
+                span_eq_str(g->src, e->as.call.receiver->as.ident, "crypto")) {
+                if (span_eq_str(g->src, callee, "sha256")) { fputs("mg_sha256(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
+                if (span_eq_str(g->src, callee, "rand_hex")) { fputs("mg_rand_hex(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
+                if (span_eq_str(g->src, callee, "hash_pass")) { fputs("mg_hash_pass(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
+                if (span_eq_str(g->src, callee, "verify_pass")) {
+                    fputs("mg_verify_pass(", g->out); emit_expr(g, e->as.call.args[0]); fputs(", ", g->out); emit_expr(g, e->as.call.args[1]); fputc(')', g->out); break;
+                }
+            }
+            if (e->as.call.receiver && e->as.call.receiver->kind == EXPR_IDENT &&
+                span_eq_str(g->src, e->as.call.receiver->as.ident, "json")) {
+                if (span_eq_str(g->src, callee, "get")) fputs("mg_jget(", g->out);
+                else if (span_eq_str(g->src, callee, "int")) fputs("mg_jint(", g->out);
+                else if (span_eq_str(g->src, callee, "float")) fputs("mg_jfloat(", g->out);
+                else if (span_eq_str(g->src, callee, "bool")) fputs("mg_jbool(", g->out);
+                else if (span_eq_str(g->src, callee, "len")) fputs("mg_jlen(", g->out);
+                else if (span_eq_str(g->src, callee, "has")) fputs("mg_jhas(", g->out);
+                emit_expr(g, e->as.call.args[0]); fputs(", ", g->out); emit_expr(g, e->as.call.args[1]); fputc(')', g->out);
+                break;
             }
             if (e->as.call.receiver && e->as.call.receiver->kind == EXPR_IDENT &&
                 span_eq_str(g->src, e->as.call.receiver->as.ident, "cave")) {
@@ -900,7 +1227,7 @@ static void emit_expr(Gen *g, Expr *e) {
             }
             if (!e->as.call.receiver && span_eq_str(g->src, callee, "len")) {
                 Type t = infer_type(g, e->as.call.args[0]);
-                if (t.is_list) {
+                if (t.is_list || t.is_map) {
                     fputs("(long long)(", g->out);
                     emit_expr(g, e->as.call.args[0]);
                     fputs(").len", g->out);
@@ -991,6 +1318,56 @@ static void emit_expr(Gen *g, Expr *e) {
             if (!e->as.call.receiver && span_eq_str(g->src, callee, "list_float")) { fputs("((MgList_float){0})", g->out); break; }
             if (!e->as.call.receiver && span_eq_str(g->src, callee, "list_text")) { fputs("((MgList_text){0})", g->out); break; }
             if (!e->as.call.receiver && span_eq_str(g->src, callee, "list_bool")) { fputs("((MgList_bool){0})", g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "list")) {
+                Type lt = resolve_type_ref(g, e->as.call.args[0]->as.ident, true);
+                fputs("((", g->out); emit_c_type(g, lt); fputs("){0})", g->out); break;
+            }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "map_int")) { fputs("((MgMap_int){0})", g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "map_float")) { fputs("((MgMap_float){0})", g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "map_text")) { fputs("((MgMap_text){0})", g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "map_bool")) { fputs("((MgMap_bool){0})", g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "map")) {
+                Type vt = resolve_type_ref(g, e->as.call.args[0]->as.ident, false);
+                vt.is_map = true;
+                fputs("((", g->out); emit_c_type(g, vt); fputs("){0})", g->out); break;
+            }
+            if (!e->as.call.receiver && (span_eq_str(g->src, callee, "has") || span_eq_str(g->src, callee, "del"))) {
+                Type mt = infer_type(g, e->as.call.args[0]);
+                fputs("mg_map_", g->out); emit_list_suffix(g, mt);
+                fputs(span_eq_str(g->src, callee, "has") ? "_has(&(" : "_del(&(", g->out);
+                emit_expr(g, e->as.call.args[0]); fputs("), ", g->out); emit_expr(g, e->as.call.args[1]); fputc(')', g->out); break;
+            }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "keys")) {
+                Type mt = infer_type(g, e->as.call.args[0]);
+                fputs("mg_map_", g->out); emit_list_suffix(g, mt); fputs("_keys(&(", g->out);
+                emit_expr(g, e->as.call.args[0]); fputs("))", g->out); break;
+            }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "trim")) { fputs("mg_trim(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "lower")) { fputs("mg_lower(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "upper")) { fputs("mg_upper(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "html_esc")) { fputs("mg_html_esc(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "starts_with")) {
+                fputs("mg_starts_with(", g->out); emit_expr(g, e->as.call.args[0]); fputs(", ", g->out); emit_expr(g, e->as.call.args[1]); fputc(')', g->out); break;
+            }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "ends_with")) {
+                fputs("mg_ends_with(", g->out); emit_expr(g, e->as.call.args[0]); fputs(", ", g->out); emit_expr(g, e->as.call.args[1]); fputc(')', g->out); break;
+            }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "index_of")) {
+                fputs("mg_index_of(", g->out); emit_expr(g, e->as.call.args[0]); fputs(", ", g->out); emit_expr(g, e->as.call.args[1]); fputc(')', g->out); break;
+            }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "slice")) {
+                fputs("mg_slice(", g->out); emit_expr(g, e->as.call.args[0]); fputs(", ", g->out); emit_expr(g, e->as.call.args[1]); fputs(", ", g->out); emit_expr(g, e->as.call.args[2]); fputc(')', g->out); break;
+            }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "now")) { fputs("mg_now()", g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "env")) {
+                fputs("mg_env(", g->out); emit_expr(g, e->as.call.args[0]); fputs(", ", g->out);
+                if (e->as.call.arg_count == 2) emit_expr(g, e->as.call.args[1]); else fputs("\"\"", g->out);
+                fputc(')', g->out); break;
+            }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "req_path")) { fputs("mg_req_path()", g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "req_query")) { fputs("mg_req_query(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "req_header")) { fputs("mg_req_header(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
+            if (!e->as.call.receiver && span_eq_str(g->src, callee, "req_cookie")) { fputs("mg_req_cookie(", g->out); emit_expr(g, e->as.call.args[0]); fputc(')', g->out); break; }
             if (!e->as.call.receiver && (span_eq_str(g->src, callee, "sort") || span_eq_str(g->src, callee, "ridge"))) {
                 Type lt = infer_type(g, e->as.call.args[0]);
                 fputs("mg_sort_", g->out);
@@ -1076,7 +1453,15 @@ static void emit_expr(Gen *g, Expr *e) {
         }
         case EXPR_INDEX: {
             Type tt = infer_type(g, e->as.index.target);
-            if (!tt.is_list && tt.kind == TY_TEXT) {
+            if (tt.is_map) {
+                fputs("mg_map_", g->out);
+                emit_list_suffix(g, tt);
+                fputs("_get(&(", g->out);
+                emit_expr(g, e->as.index.target);
+                fputs("), ", g->out);
+                emit_expr(g, e->as.index.index);
+                fputc(')', g->out);
+            } else if (!tt.is_list && tt.kind == TY_TEXT) {
                 fputs("mg_str_at(", g->out);
                 emit_expr(g, e->as.index.target);
                 fputs(", ", g->out);
@@ -1142,21 +1527,59 @@ static void emit_print(Gen *g, Expr *call, int indent) {
     fputs(");\n", g->out);
 }
 
-static bool is_beee_app(const char *src, Stmt *s, Span *out_entry, long long *out_port) {
+typedef struct {
+    Span entry;
+    long long port;
+    Span static_dir;
+    Span title;
+    Span css;
+    Span head;
+} BeeeAppConfig;
+
+typedef struct {
+    Span path;
+    Span handler;
+    Span ctype;
+} BeeeRoute;
+
+static bool is_beee_app(const char *src, Stmt *s, BeeeAppConfig *cfg) {
     if (!s || s->kind != STMT_EXPR || !s->as.expr || s->as.expr->kind != EXPR_CALL) return false;
     Expr *c = s->as.expr;
     if (!c->as.call.receiver || c->as.call.receiver->kind != EXPR_IDENT) return false;
     if (!span_eq_str(src, c->as.call.receiver->as.ident, "beee") ||
         !span_eq_str(src, c->as.call.callee, "app")) return false;
-    if (out_entry && c->as.call.arg_count >= 1 && c->as.call.args[0]->kind == EXPR_IDENT) {
-        *out_entry = c->as.call.args[0]->as.ident;
-    }
-    if (out_port) {
-        *out_port = 8080;
+    if (cfg) {
+        memset(cfg, 0, sizeof(*cfg));
+        cfg->port = 8080;
+        if (c->as.call.arg_count >= 1 && c->as.call.args[0]->kind == EXPR_IDENT) {
+            cfg->entry = c->as.call.args[0]->as.ident;
+        }
         for (size_t i = 0; i < c->as.call.arg_count; i++) {
-            if (span_eq_str(src, c->as.call.arg_names[i], "port") &&
-                c->as.call.args[i]->kind == EXPR_INT) {
-                *out_port = c->as.call.args[i]->as.int_val;
+            Span an = c->as.call.arg_names[i];
+            Expr *av = c->as.call.args[i];
+            if (span_eq_str(src, an, "port") && av->kind == EXPR_INT) cfg->port = av->as.int_val;
+            else if (span_eq_str(src, an, "static") && av->kind == EXPR_STRING) cfg->static_dir = av->as.str_val;
+            else if (span_eq_str(src, an, "title") && av->kind == EXPR_STRING) cfg->title = av->as.str_val;
+            else if (span_eq_str(src, an, "css") && av->kind == EXPR_STRING) cfg->css = av->as.str_val;
+            else if (span_eq_str(src, an, "head") && av->kind == EXPR_STRING) cfg->head = av->as.str_val;
+        }
+    }
+    return true;
+}
+
+static bool is_beee_route(const char *src, Stmt *s, BeeeRoute *rt) {
+    if (!s || s->kind != STMT_EXPR || !s->as.expr || s->as.expr->kind != EXPR_CALL) return false;
+    Expr *c = s->as.expr;
+    if (!c->as.call.receiver || c->as.call.receiver->kind != EXPR_IDENT) return false;
+    if (!span_eq_str(src, c->as.call.receiver->as.ident, "beee") ||
+        !span_eq_str(src, c->as.call.callee, "route")) return false;
+    if (rt) {
+        memset(rt, 0, sizeof(*rt));
+        if (c->as.call.arg_count >= 1 && c->as.call.args[0]->kind == EXPR_STRING) rt->path = c->as.call.args[0]->as.str_val;
+        if (c->as.call.arg_count >= 2 && c->as.call.args[1]->kind == EXPR_IDENT) rt->handler = c->as.call.args[1]->as.ident;
+        for (size_t i = 0; i < c->as.call.arg_count; i++) {
+            if (span_eq_str(src, c->as.call.arg_names[i], "ctype") && c->as.call.args[i]->kind == EXPR_STRING) {
+                rt->ctype = c->as.call.args[i]->as.str_val;
             }
         }
     }
@@ -1236,19 +1659,32 @@ static void emit_stmt(Gen *g, Stmt *s, int indent) {
             if (g->had_error) return;
             if (!type_eq(et, vt)) {
                 diag_error(g->file, g->src, g->src_len, s->as.index_assign.value->span,
-                           "list element type mismatch", type_label(g, et));
+                           "element type mismatch", type_label(g, et));
                 g->had_error = true;
                 return;
             }
+            Type tt = infer_type(g, s->as.index_assign.target);
             if (g->out) {
                 emit_indent(g, indent);
-                fputc('(', g->out);
-                emit_expr(g, s->as.index_assign.target);
-                fputs(").data[", g->out);
-                emit_expr(g, s->as.index_assign.index);
-                fputs("] = ", g->out);
-                emit_expr(g, s->as.index_assign.value);
-                fputs(";\n", g->out);
+                if (tt.is_map) {
+                    fputs("mg_map_", g->out);
+                    emit_list_suffix(g, tt);
+                    fputs("_set(&(", g->out);
+                    emit_expr(g, s->as.index_assign.target);
+                    fputs("), ", g->out);
+                    emit_expr(g, s->as.index_assign.index);
+                    fputs(", ", g->out);
+                    emit_expr(g, s->as.index_assign.value);
+                    fputs(");\n", g->out);
+                } else {
+                    fputc('(', g->out);
+                    emit_expr(g, s->as.index_assign.target);
+                    fputs(").data[", g->out);
+                    emit_expr(g, s->as.index_assign.index);
+                    fputs("] = ", g->out);
+                    emit_expr(g, s->as.index_assign.value);
+                    fputs(";\n", g->out);
+                }
             }
             break;
         }
@@ -1458,298 +1894,6 @@ static void emit_block(Gen *g, Stmt **stmts, size_t count, int indent) {
     pop_scope(g);
 }
 
-static void emit_list_decl(FILE *out, const char *suffix, const char *ctype) {
-    fprintf(out,
-        "typedef struct { %s *data; size_t len; size_t cap; } MgList_%s;\n"
-        "static void mg_push_%s(MgList_%s *l, %s v) {\n"
-        "    if (l->len == l->cap) { l->cap = l->cap ? l->cap * 2 : 8; l->data = realloc(l->data, l->cap * sizeof(%s)); }\n"
-        "    l->data[l->len++] = v;\n"
-        "}\n",
-        ctype, suffix, suffix, suffix, ctype, ctype);
-}
-
-static void emit_runtime(FILE *out, bool with_http, bool with_cave, bool with_server) {
-    if (!out) return;
-    fputs("#define _POSIX_C_SOURCE 200809L\n"
-          "#include <stdio.h>\n"
-          "#include <stdlib.h>\n"
-          "#include <stdbool.h>\n"
-          "#include <string.h>\n", out);
-    if (with_http || with_cave) {
-        fputs("#ifndef _WIN32\n"
-              "#include <unistd.h>\n"
-              "#include <sys/wait.h>\n"
-              "#endif\n", out);
-    }
-    if (with_server) {
-        fputs("#ifdef _WIN32\n"
-              "#include <winsock2.h>\n"
-              "#include <ws2tcpip.h>\n"
-              "#include <stdint.h>\n"
-              "#define mg_close_sock closesocket\n"
-              "#else\n"
-              "#include <unistd.h>\n"
-              "#include <sys/socket.h>\n"
-              "#include <netinet/in.h>\n"
-              "#define mg_close_sock close\n"
-              "#endif\n", out);
-    }
-    fputs("\nstatic bool mg_str_eq(const char *a, const char *b) { return strcmp(a, b) == 0; }\n"
-          "static const char *mg_str_cat(const char *a, const char *b) {\n"
-          "    size_t la = strlen(a), lb = strlen(b);\n"
-          "    char *r = malloc(la + lb + 1);\n"
-          "    memcpy(r, a, la); memcpy(r + la, b, lb + 1);\n"
-          "    return r;\n"
-          "}\n"
-          "static const char *mg_int_str(long long v) { char *r = malloc(32); snprintf(r, 32, \"%lld\", v); return r; }\n"
-          "static const char *mg_float_str(double v) { char *r = malloc(32); snprintf(r, 32, \"%g\", v); return r; }\n"
-          "static const char *mg_bool_str(bool v) { return v ? \"true\" : \"false\"; }\n"
-          "static const char *mg_input(const char *prompt) {\n"
-          "    if (prompt) { fputs(prompt, stdout); fflush(stdout); }\n"
-          "    char buf[4096];\n"
-          "    if (!fgets(buf, sizeof(buf), stdin)) return \"\";\n"
-          "    size_t n = strlen(buf);\n"
-          "    while (n > 0 && (buf[n - 1] == '\\n' || buf[n - 1] == '\\r')) buf[--n] = '\\0';\n"
-          "    char *r = malloc(n + 1); memcpy(r, buf, n + 1); return r;\n"
-          "}\n\n", out);
-
-    emit_list_decl(out, "int", "long long");
-    emit_list_decl(out, "float", "double");
-    emit_list_decl(out, "text", "const char *");
-    emit_list_decl(out, "bool", "bool");
-    fputs("static const char *mg_str_at(const char *s, long long i) {\n"
-          "    size_t n = strlen(s);\n"
-          "    if (i < 0 || (size_t)i >= n) return \"\";\n"
-          "    char *r = malloc(2); r[0] = s[i]; r[1] = '\\0'; return r;\n"
-          "}\n"
-          "static const char *mg_read_file(const char *path) {\n"
-          "    FILE *f = fopen(path, \"rb\"); if (!f) return \"\";\n"
-          "    fseek(f, 0, SEEK_END); long sz = ftell(f); if (sz < 0) { fclose(f); return \"\"; }\n"
-          "    rewind(f); char *b = malloc((size_t)sz + 1); size_t n = fread(b, 1, (size_t)sz, f);\n"
-          "    b[n] = '\\0'; fclose(f); return b;\n"
-          "}\n"
-          "static MgList_text mg_split(const char *s, const char *sep) {\n"
-          "    MgList_text out = {0}; size_t sl = strlen(sep);\n"
-          "    if (sl == 0) { mg_push_text(&out, s); return out; }\n"
-          "    const char *p = s;\n"
-          "    for (;;) {\n"
-          "        const char *hit = strstr(p, sep);\n"
-          "        size_t len = hit ? (size_t)(hit - p) : strlen(p);\n"
-          "        char *part = malloc(len + 1); memcpy(part, p, len); part[len] = '\\0';\n"
-          "        mg_push_text(&out, part);\n"
-          "        if (!hit) break;\n"
-          "        p = hit + sl;\n"
-          "    }\n"
-          "    return out;\n"
-          "}\n"
-          "static const char *mg_replace(const char *s, const char *old_s, const char *new_s, long long count) {\n"
-          "    size_t ol = strlen(old_s), nl = strlen(new_s);\n"
-          "    if (ol == 0 || count == 0) return s;\n"
-          "    size_t cap = strlen(s) * 2 + 64, len = 0; char *r = malloc(cap);\n"
-          "    const char *p = s; long long done = 0;\n"
-          "    while (*p) {\n"
-          "        const char *hit = (count < 0 || done < count) ? strstr(p, old_s) : NULL;\n"
-          "        if (!hit) {\n"
-          "            size_t tail = strlen(p);\n"
-          "            if (len + tail + 1 > cap) { cap = len + tail + 64; r = realloc(r, cap); }\n"
-          "            memcpy(r + len, p, tail); len += tail; break;\n"
-          "        }\n"
-          "        size_t pre = (size_t)(hit - p);\n"
-          "        if (len + pre + nl + 1 > cap) { cap = (len + pre + nl) * 2 + 64; r = realloc(r, cap); }\n"
-          "        memcpy(r + len, p, pre); len += pre;\n"
-          "        memcpy(r + len, new_s, nl); len += nl;\n"
-          "        p = hit + ol; done++;\n"
-          "    }\n"
-          "    r[len] = '\\0'; return r;\n"
-          "}\n"
-          "static int mg_cmp_int(const void *a, const void *b) { long long x = *(const long long *)a, y = *(const long long *)b; return (x > y) - (x < y); }\n"
-          "static int mg_cmp_float(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }\n"
-          "static int mg_cmp_text(const void *a, const void *b) { return strcmp(*(const char *const *)a, *(const char *const *)b); }\n"
-          "static void mg_sort_int(MgList_int *l) { if (l->len > 1) qsort(l->data, l->len, sizeof(long long), mg_cmp_int); }\n"
-          "static void mg_sort_float(MgList_float *l) { if (l->len > 1) qsort(l->data, l->len, sizeof(double), mg_cmp_float); }\n"
-          "static void mg_sort_text(MgList_text *l) { if (l->len > 1) qsort(l->data, l->len, sizeof(const char *), mg_cmp_text); }\n"
-          "static const char *mg_to_base(long long n, long long base) {\n"
-          "    if (base < 2 || base > 36) return \"0\";\n"
-          "    if (n == 0) return \"0\";\n"
-          "    const char *digits = \"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ\";\n"
-          "    bool neg = n < 0;\n"
-          "    unsigned long long u = neg ? (unsigned long long)(-(n + 1)) + 1ULL : (unsigned long long)n;\n"
-          "    char tmp[70]; int i = 0;\n"
-          "    while (u > 0) { tmp[i++] = digits[u % (unsigned long long)base]; u /= (unsigned long long)base; }\n"
-          "    if (neg) tmp[i++] = '-';\n"
-          "    char *r = malloc((size_t)i + 1);\n"
-          "    for (int j = 0; j < i; j++) r[j] = tmp[i - 1 - j];\n"
-          "    r[i] = '\\0'; return r;\n"
-          "}\n"
-          "static long long mg_from_base(const char *s, long long base) {\n"
-          "    if (base < 2 || base > 36 || !s) return 0;\n"
-          "    return strtoll(s, NULL, (int)base);\n"
-          "}\n"
-          "static long long mg_count_char(const char *s, const char *sub) {\n"
-          "    size_t sl = strlen(sub); if (sl == 0) return 0;\n"
-          "    long long c = 0; const char *p = s;\n"
-          "    while ((p = strstr(p, sub)) != NULL) { c++; p += sl; }\n"
-          "    return c;\n"
-          "}\n"
-          "static void mg_write_file(const char *path, const char *data) {\n"
-          "    FILE *f = fopen(path, \"wb\"); if (!f) return; fwrite(data, 1, strlen(data), f); fclose(f);\n"
-          "}\n"
-          "static void mg_append_file(const char *path, const char *data) {\n"
-          "    FILE *f = fopen(path, \"ab\"); if (!f) return; fwrite(data, 1, strlen(data), f); fclose(f);\n"
-          "}\n\n", out);
-
-    if (with_http || with_cave) {
-        fputs("#ifdef _WIN32\n"
-              "static char *mg_win_quote(const char *s) {\n"
-              "    size_t n = strlen(s); char *r = malloc(n * 2 + 3); size_t j = 0;\n"
-              "    r[j++] = '\"';\n"
-              "    for (size_t i = 0; i < n; i++) { if (s[i] == '\"') r[j++] = '\\\\'; r[j++] = s[i]; }\n"
-              "    r[j++] = '\"'; r[j] = '\\0'; return r;\n"
-              "}\n"
-              "static const char *mg_win_popen(const char *cmd) {\n"
-              "    FILE *p = _popen(cmd, \"rb\"); if (!p) return \"\";\n"
-              "    size_t cap = 4096, len = 0; char *buf = malloc(cap);\n"
-              "    for (;;) {\n"
-              "        if (len + 1024 > cap) { cap *= 2; buf = realloc(buf, cap); }\n"
-              "        size_t n = fread(buf + len, 1, cap - len - 1, p);\n"
-              "        if (n == 0) break;\n"
-              "        len += n;\n"
-              "    }\n"
-              "    _pclose(p); buf[len] = '\\0'; return buf;\n"
-              "}\n"
-              "#endif\n\n", out);
-    }
-
-    if (with_cave) {
-        fputs("#ifdef _WIN32\n"
-              "static const char *mg_cave_exec(const char *db, const char *sql) {\n"
-              "    char *qd = mg_win_quote(db), *qs = mg_win_quote(sql);\n"
-              "    size_t cap = strlen(qd) + strlen(qs) + 32; char *cmd = malloc(cap);\n"
-              "    snprintf(cmd, cap, \"sqlite3 %s %s\", qd, qs);\n"
-              "    const char *r = mg_win_popen(cmd); free(qd); free(qs); free(cmd); return r;\n"
-              "}\n"
-              "#else\n"
-              "static const char *mg_cave_exec(const char *db, const char *sql) {\n"
-              "    int fds[2]; if (pipe(fds) != 0) return \"\";\n"
-              "    pid_t pid = fork();\n"
-              "    if (pid == 0) { close(fds[0]); dup2(fds[1], STDOUT_FILENO); close(fds[1]);\n"
-              "        char *argv[] = { \"sqlite3\", (char *)db, (char *)sql, NULL };\n"
-              "        execvp(\"sqlite3\", argv); _exit(127); }\n"
-              "    close(fds[1]);\n"
-              "    size_t cap = 4096, len = 0; char *buf = malloc(cap);\n"
-              "    for (;;) {\n"
-              "        if (len + 1024 > cap) { cap *= 2; buf = realloc(buf, cap); }\n"
-              "        ssize_t n = read(fds[0], buf + len, cap - len - 1);\n"
-              "        if (n <= 0) break;\n"
-              "        len += (size_t)n;\n"
-              "    }\n"
-              "    close(fds[0]); waitpid(pid, NULL, 0); buf[len] = '\\0'; return buf;\n"
-              "}\n"
-              "#endif\n"
-              "static MgList_text mg_cave_query(const char *db, const char *sql) {\n"
-              "    const char *raw = mg_cave_exec(db, sql); MgList_text out = {0};\n"
-              "    const char *p = raw;\n"
-              "    while (*p) {\n"
-              "        const char *nl = strchr(p, '\\n');\n"
-              "        size_t len = nl ? (size_t)(nl - p) : strlen(p);\n"
-              "        if (len > 0) { char *row = malloc(len + 1); memcpy(row, p, len); row[len] = '\\0'; mg_push_text(&out, row); }\n"
-              "        if (!nl) break; p = nl + 1;\n"
-              "    }\n"
-              "    return out;\n"
-              "}\n"
-              "static const char *mg_cave_one(const char *db, const char *sql) {\n"
-              "    const char *raw = mg_cave_exec(db, sql);\n"
-              "    const char *nl = strchr(raw, '\\n');\n"
-              "    size_t len = nl ? (size_t)(nl - raw) : strlen(raw);\n"
-              "    char *r = malloc(len + 1); memcpy(r, raw, len); r[len] = '\\0'; return r;\n"
-              "}\n"
-              "static const char *mg_cave_esc(const char *s) {\n"
-              "    size_t n = strlen(s); char *r = malloc(n * 2 + 1); size_t j = 0;\n"
-              "    for (size_t i = 0; i < n; i++) { if (s[i] == '\\'') r[j++] = '\\''; r[j++] = s[i]; }\n"
-              "    r[j] = '\\0'; return r;\n"
-              "}\n\n", out);
-    }
-
-    if (with_http) {
-        fputs("#ifdef _WIN32\n"
-              "static const char *mg_http_get(const char *url) {\n"
-              "    char *qu = mg_win_quote(url); size_t cap = strlen(qu) + 32;\n"
-              "    char *cmd = malloc(cap); snprintf(cmd, cap, \"curl.exe -sL %s\", qu);\n"
-              "    const char *r = mg_win_popen(cmd); free(qu); free(cmd); return r;\n"
-              "}\n"
-              "static const char *mg_http_post(const char *url, const char *body) {\n"
-              "    char *qu = mg_win_quote(url), *qb = mg_win_quote(body);\n"
-              "    size_t cap = strlen(qu) + strlen(qb) + 80; char *cmd = malloc(cap);\n"
-              "    snprintf(cmd, cap, \"curl.exe -sL -X POST -H \\\"Content-Type: application/json\\\" -d %s %s\", qb, qu);\n"
-              "    const char *r = mg_win_popen(cmd); free(qu); free(qb); free(cmd); return r;\n"
-              "}\n"
-              "#else\n"
-              "static const char *mg_run_curl(char *const argv[]) {\n"
-              "    int fds[2]; if (pipe(fds) != 0) return \"\";\n"
-              "    pid_t pid = fork();\n"
-              "    if (pid == 0) { close(fds[0]); dup2(fds[1], STDOUT_FILENO); close(fds[1]); execvp(\"curl\", argv); _exit(127); }\n"
-              "    close(fds[1]);\n"
-              "    size_t cap = 4096, len = 0; char *buf = malloc(cap);\n"
-              "    for (;;) {\n"
-              "        if (len + 1024 > cap) { cap *= 2; buf = realloc(buf, cap); }\n"
-              "        ssize_t n = read(fds[0], buf + len, cap - len - 1);\n"
-              "        if (n <= 0) break;\n"
-              "        len += (size_t)n;\n"
-              "    }\n"
-              "    close(fds[0]); waitpid(pid, NULL, 0); buf[len] = '\\0'; return buf;\n"
-              "}\n"
-              "static const char *mg_http_get(const char *url) {\n"
-              "    char *argv[] = { \"curl\", \"-sL\", (char *)url, NULL };\n"
-              "    return mg_run_curl(argv);\n"
-              "}\n"
-              "static const char *mg_http_post(const char *url, const char *body) {\n"
-              "    char *argv[] = { \"curl\", \"-sL\", \"-X\", \"POST\", \"-H\", \"Content-Type: application/json\", \"-d\", (char *)body, (char *)url, NULL };\n"
-              "    return mg_run_curl(argv);\n"
-              "}\n"
-              "#endif\n\n", out);
-    }
-
-    if (with_server) {
-        fputs("static const char *mg_json_find(const char *json, const char *key) {\n"
-              "    char pat[128]; snprintf(pat, sizeof(pat), \"\\\"%s\\\"\", key);\n"
-              "    const char *p = strstr(json, pat); if (!p) return NULL;\n"
-              "    p = strchr(p + strlen(pat), ':'); if (!p) return NULL;\n"
-              "    p++; while (*p == ' ' || *p == '\\t') p++; return p;\n"
-              "}\n"
-              "static const char *mg_json_str(const char *json, const char *key) {\n"
-              "    const char *p = mg_json_find(json, key); if (!p || *p != '\"') return \"\";\n"
-              "    p++; const char *e = p; while (*e && !(*e == '\"' && e[-1] != '\\\\')) e++;\n"
-              "    size_t n = (size_t)(e - p); char *r = malloc(n + 1); memcpy(r, p, n); r[n] = '\\0'; return r;\n"
-              "}\n"
-              "static long long mg_json_int(const char *json, const char *key) {\n"
-              "    const char *p = mg_json_find(json, key); return p ? atoll(p) : 0;\n"
-              "}\n"
-              "static double mg_json_float(const char *json, const char *key) {\n"
-              "    const char *p = mg_json_find(json, key); return p ? atof(p) : 0.0;\n"
-              "}\n"
-              "static bool mg_json_bool(const char *json, const char *key) {\n"
-              "    const char *p = mg_json_find(json, key); return p && strncmp(p, \"true\", 4) == 0;\n"
-              "}\n"
-              "static const char *mg_json_escape(const char *s) {\n"
-              "    size_t n = strlen(s); char *r = malloc(n * 2 + 1); size_t j = 0;\n"
-              "    for (size_t i = 0; i < n; i++) {\n"
-              "        char c = s[i];\n"
-              "        if (c == '\"' || c == '\\\\') { r[j++] = '\\\\'; r[j++] = c; }\n"
-              "        else if (c == '\\n') { r[j++] = '\\\\'; r[j++] = 'n'; }\n"
-              "        else if (c == '\\r') { r[j++] = '\\\\'; r[j++] = 'r'; }\n"
-              "        else if (c == '\\t') { r[j++] = '\\\\'; r[j++] = 't'; }\n"
-              "        else r[j++] = c;\n"
-              "    }\n"
-              "    r[j] = '\\0'; return r;\n"
-              "}\n"
-              "static void mg_send(int fd, const char *ctype, const char *body) {\n"
-              "    char hdr[512];\n"
-              "    int hl = snprintf(hdr, sizeof(hdr), \"HTTP/1.1 200 OK\\r\\nContent-Type: %s\\r\\nContent-Length: %zu\\r\\nConnection: close\\r\\n\\r\\n\", ctype, strlen(body));\n"
-              "    send(fd, hdr, (int)hl, 0); send(fd, body, (int)strlen(body), 0);\n"
-              "}\n\n", out);
-    }
-}
-
 static void emit_fn_sig(Gen *g, FnDecl *fn) {
     if (!g->out) return;
     Type ret = resolve_type_ref(g, fn->return_type, fn->return_is_list);
@@ -1780,76 +1924,105 @@ static void emit_c_escaped_file(FILE *js_file, FILE *out) {
     }
 }
 
-static void emit_json_return(Gen *g, Type ret) {
-    if (ret.kind == TY_INT) {
-        fputs("        char jbuf[64]; snprintf(jbuf, sizeof(jbuf), \"%lld\", _res);\n"
-              "        mg_send(cfd, \"application/json\", jbuf);\n", g->out);
-    } else if (ret.kind == TY_FLOAT) {
-        fputs("        char jbuf[64]; snprintf(jbuf, sizeof(jbuf), \"%g\", _res);\n"
-              "        mg_send(cfd, \"application/json\", jbuf);\n", g->out);
-    } else if (ret.kind == TY_BOOL) {
-        fputs("        mg_send(cfd, \"application/json\", _res ? \"true\" : \"false\");\n", g->out);
-    } else if (ret.kind == TY_TEXT) {
-        fputs("        const char *_esc = mg_json_escape(_res);\n"
-              "        size_t _jcap = strlen(_esc) + 4; char *jbuf = malloc(_jcap);\n"
-              "        snprintf(jbuf, _jcap, \"\\\"%s\\\"\", _esc);\n"
-              "        mg_send(cfd, \"application/json\", jbuf); free(jbuf);\n", g->out);
-    } else if (ret.kind == TY_STONE) {
-        StoneDecl *st = &g->prog->stones[ret.stone_idx];
-        fputs("        char jbuf[4096]; snprintf(jbuf, sizeof(jbuf), \"{", g->out);
-        for (size_t i = 0; i < st->field_count; i++) {
-            if (i > 0) fputs(",", g->out);
-            Type ft = resolve_type_ref(g, st->fields[i].type_name, st->fields[i].is_list);
-            Span fn = st->fields[i].name;
-            fprintf(g->out, "\\\"%.*s\\\":", (int)fn.len, g->src + fn.start);
-            if (ft.kind == TY_INT) fputs("%lld", g->out);
-            else if (ft.kind == TY_FLOAT) fputs("%g", g->out);
-            else if (ft.kind == TY_BOOL) fputs("%s", g->out);
-            else if (ft.kind == TY_TEXT) fputs("\\\"%s\\\"", g->out);
-            else fputs("null", g->out);
-        }
-        fputs("}\" ", g->out);
-        for (size_t i = 0; i < st->field_count; i++) {
-            Type ft = resolve_type_ref(g, st->fields[i].type_name, st->fields[i].is_list);
-            Span fn = st->fields[i].name;
-            if (ft.kind == TY_BOOL) {
-                fprintf(g->out, ", _res.%.*s ? \"true\" : \"false\"", (int)fn.len, g->src + fn.start);
-            } else if (ft.kind == TY_TEXT) {
-                fprintf(g->out, ", mg_json_escape(_res.%.*s)", (int)fn.len, g->src + fn.start);
-            } else if (ft.kind == TY_INT || ft.kind == TY_FLOAT) {
-                fprintf(g->out, ", _res.%.*s", (int)fn.len, g->src + fn.start);
-            }
-        }
-        fputs(");\n        mg_send(cfd, \"application/json\", jbuf);\n", g->out);
-    } else {
-        fputs("        mg_send(cfd, \"application/json\", \"null\");\n", g->out);
+static void emit_c_str_raw(const char *s, size_t len, FILE *out) {
+    for (size_t i = 0; i < len; i++) {
+        char c = s[i];
+        if (c == '\\') fputs("\\\\", out);
+        else if (c == '"') fputs("\\\"", out);
+        else if (c == '\n') fputs("\\n", out);
+        else if (c == '\r') {}
+        else fputc(c, out);
     }
+}
+
+static void emit_span_unquoted_c(const char *src, Span sp, FILE *out) {
+    if (sp.len < 2) return;
+    bool triple = sp.len >= 6 && memcmp(src + sp.start, "\"\"\"", 3) == 0;
+    const char *raw = src + sp.start + (triple ? 3 : 1);
+    size_t len = triple ? (sp.len - 6) : (sp.len - 2);
+    emit_c_str_raw(raw, len, out);
+}
+
+static void emit_json_val(Gen *g, Type t, const char *expr, int depth) {
+    if (t.is_list) {
+        Type elem = t;
+        elem.is_list = false;
+        fprintf(g->out, "        mg_sb_add(&_sb, \"[\");\n");
+        fprintf(g->out, "        for (size_t _ji%d = 0; _ji%d < (%s).len; _ji%d++) {\n", depth, depth, expr, depth);
+        fprintf(g->out, "            if (_ji%d > 0) mg_sb_add(&_sb, \",\");\n", depth);
+        char sub[128];
+        snprintf(sub, sizeof(sub), "(%s).data[_ji%d]", expr, depth);
+        emit_json_val(g, elem, sub, depth + 1);
+        fprintf(g->out, "        }\n        mg_sb_add(&_sb, \"]\");\n");
+        return;
+    }
+    if (t.kind == TY_INT) {
+        fprintf(g->out, "        { char _nb[64]; snprintf(_nb, sizeof(_nb), \"%%lld\", (long long)(%s)); mg_sb_add(&_sb, _nb); }\n", expr);
+    } else if (t.kind == TY_FLOAT) {
+        fprintf(g->out, "        { char _nb[64]; snprintf(_nb, sizeof(_nb), \"%%g\", (double)(%s)); mg_sb_add(&_sb, _nb); }\n", expr);
+    } else if (t.kind == TY_BOOL) {
+        fprintf(g->out, "        mg_sb_add(&_sb, (%s) ? \"true\" : \"false\");\n", expr);
+    } else if (t.kind == TY_TEXT) {
+        fprintf(g->out, "        mg_sb_json_str(&_sb, (%s));\n", expr);
+    } else if (t.kind == TY_STONE) {
+        StoneDecl *st = &g->prog->stones[t.stone_idx];
+        fprintf(g->out, "        mg_sb_add(&_sb, \"{\");\n");
+        for (size_t i = 0; i < st->field_count; i++) {
+            if (i > 0) fprintf(g->out, "        mg_sb_add(&_sb, \",\");\n");
+            Type ft = resolve_type_ref(g, st->fields[i].type_name, st->fields[i].is_list);
+            Span fn = st->fields[i].name;
+            fprintf(g->out, "        mg_sb_add(&_sb, \"\\\"%.*s\\\":\");\n", (int)fn.len, g->src + fn.start);
+            char fexpr[160];
+            snprintf(fexpr, sizeof(fexpr), "%s.%.*s", expr, (int)fn.len, g->src + fn.start);
+            emit_json_val(g, ft, fexpr, depth + 1);
+        }
+        fprintf(g->out, "        mg_sb_add(&_sb, \"}\");\n");
+    } else {
+        fputs("        mg_sb_add(&_sb, \"null\");\n", g->out);
+    }
+}
+
+static void emit_json_return(Gen *g, Type ret) {
+    if (ret.kind == TY_VOID) {
+        fputs("            mg_send(cfd, \"application/json\", \"null\");\n", g->out);
+        return;
+    }
+    fputs("            MgStrBuf _sb = {0};\n", g->out);
+    emit_json_val(g, ret, "_res", 0);
+    fputs("            mg_send(cfd, \"application/json\", _sb.data ? _sb.data : \"null\");\n", g->out);
 }
 
 bool gen_c(const char *file, const char *src, size_t src_len,
            const Program *prog, FILE *out) {
     bool has_http = false;
     bool has_cave = false;
+    bool has_crypto = false;
+    bool has_json = false;
     for (size_t i = 0; i < prog->herd_count; i++) {
         if (herd_matches(src, prog->herds[i], "http")) has_http = true;
         if (herd_matches(src, prog->herds[i], "cave")) has_cave = true;
+        if (herd_matches(src, prog->herds[i], "crypto")) has_crypto = true;
+        if (herd_matches(src, prog->herds[i], "json")) has_json = true;
     }
 
     bool has_app = false;
-    Span app_entry = { 0, 0 };
-    long long app_port = 8080;
+    BeeeAppConfig app_cfg = { .port = 8080 };
+    BeeeRoute routes[64];
+    size_t route_count = 0;
     for (size_t i = 0; i < prog->stmt_count; i++) {
-        if (is_beee_app(src, prog->stmts[i], &app_entry, &app_port)) {
-            has_app = true;
-        }
+        if (is_beee_app(src, prog->stmts[i], &app_cfg)) has_app = true;
+        else if (route_count < 64 && is_beee_route(src, prog->stmts[i], &routes[route_count])) route_count++;
     }
 
     Gen g = {
         .file = file, .src = src, .src_len = src_len,
-        .prog = prog, .out = out, .has_http_herd = has_http, .has_cave_herd = has_cave, .had_error = false
+        .prog = prog, .out = out,
+        .has_http_herd = has_http, .has_cave_herd = has_cave,
+        .has_crypto_herd = has_crypto, .has_json_herd = has_json,
+        .had_error = false
     };
 
-    emit_runtime(out, has_http, has_cave, has_app);
+    emit_runtime(out, has_http, has_cave, has_crypto, has_json, has_app);
 
     // 1. Emit & validate stones + stone list types
     for (size_t i = 0; i < prog->stone_count && !g.had_error; i++) {
@@ -1892,7 +2065,7 @@ bool gen_c(const char *file, const char *src, size_t src_len,
     for (size_t i = 0; i < prog->fn_count && !g.had_error; i++) {
         FnDecl *fn = &prog->fns[i];
         FILE *saved_out = g.out;
-        if (fn->kind == FN_VALLEY) g.out = NULL; // type-check only for valley
+        if (fn->kind == FN_VALLEY) g.out = NULL;
         g.in_fn = true;
         g.cur_fn_kind = fn->kind;
         g.cur_fn_ret = resolve_type_ref(&g, fn->return_type, fn->return_is_list);
@@ -1915,47 +2088,80 @@ bool gen_c(const char *file, const char *src, size_t src_len,
     }
     if (g.had_error) return false;
 
-    // 4. Emit embedded HTML+JS + HTTP server if beee.app(...) is used
+    // Validate custom beee.route handlers
+    for (size_t i = 0; i < route_count; i++) {
+        int fidx = find_fn(&g, routes[i].handler);
+        if (fidx < 0 || prog->fns[fidx].param_count != 0) {
+            diag_error(file, src, src_len, routes[i].handler,
+                       "beee.route() handler must be a 0-arg peak or fn", NULL);
+            return false;
+        }
+        Type rt = resolve_type_ref(&g, prog->fns[fidx].return_type, prog->fns[fidx].return_is_list);
+        if (rt.kind != TY_TEXT || rt.is_list) {
+            diag_error(file, src, src_len, routes[i].handler,
+                       "beee.route() handler must return text", NULL);
+            return false;
+        }
+    }
+
+    // 4. Emit embedded HTML+JS + threaded HTTP server if beee.app(...) is used
     if (has_app && out) {
         FILE *js_tmp = tmpfile();
         if (!js_tmp) return false;
-        gen_js(src, prog, app_entry, js_tmp);
+        gen_js(src, prog, app_cfg.entry, js_tmp);
         fputs("static const char *MG_INDEX_HTML =\n"
               "\"<!DOCTYPE html><html><head><meta charset=\\\"utf-8\\\"><meta name=\\\"viewport\\\" content=\\\"width=device-width,initial-scale=1\\\">"
-              "<title>Mountain Goat App</title>"
-              "<style>body{font-family:system-ui,sans-serif;max-width:680px;margin:48px auto;padding:0 20px;background:#0b0c0d;color:#f4f5f6}</style>"
-              "</head><body><div id=\\\"mg-app\\\"></div><script>\"\n\"", out);
+              "<title>", out);
+        if (app_cfg.title.len >= 2) emit_span_unquoted_c(src, app_cfg.title, out);
+        else fputs("Mountain Goat App", out);
+        fputs("</title>", out);
+        if (app_cfg.css.len >= 2) {
+            fputs("<link rel=\\\"stylesheet\\\" href=\\\"", out);
+            emit_span_unquoted_c(src, app_cfg.css, out);
+            fputs("\\\">", out);
+        } else {
+            fputs("<style>body{font-family:system-ui,sans-serif;max-width:680px;margin:48px auto;padding:0 20px;background:#0b0c0d;color:#f4f5f6}</style>", out);
+        }
+        if (app_cfg.head.len >= 2) emit_span_unquoted_c(src, app_cfg.head, out);
+        fputs("</head><body><div id=\\\"mg-app\\\"></div><script>\"\n\"", out);
         emit_c_escaped_file(js_tmp, out);
         fputs("</script></body></html>\";\n\n", out);
         fclose(js_tmp);
 
-        fprintf(out,
-            "static void mg_serve(int port) {\n"
-            "#ifdef _WIN32\n"
-            "    WSADATA _wsa; WSAStartup(MAKEWORD(2, 2), &_wsa);\n"
-            "#endif\n"
-            "    int sfd = (int)socket(AF_INET, SOCK_STREAM, 0);\n"
-            "    int opt = 1; setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, (const char *)&opt, sizeof(opt));\n"
-            "    struct sockaddr_in addr = {0}; addr.sin_family = AF_INET; addr.sin_addr.s_addr = INADDR_ANY; addr.sin_port = htons((uint16_t)port);\n"
-            "    if (bind(sfd, (struct sockaddr *)&addr, sizeof(addr)) != 0) { perror(\"bind\"); exit(1); }\n"
-            "    listen(sfd, 16);\n"
-            "    printf(\"mg listening on http://127.0.0.1:%%d\\n\", port); fflush(stdout);\n"
-            "    for (;;) {\n"
-            "        int cfd = (int)accept(sfd, NULL, NULL); if (cfd < 0) continue;\n"
-            "        char req[16384]; int n = (int)recv(cfd, req, sizeof(req) - 1, 0);\n"
-            "        if (n <= 0) { mg_close_sock(cfd); continue; }\n"
-            "        req[n] = '\\0';\n"
-            "        const char *body = strstr(req, \"\\r\\n\\r\\n\"); body = body ? body + 4 : \"{}\";\n"
-            "        if (strncmp(req, \"GET / \", 6) == 0) {\n"
-            "            mg_send(cfd, \"text/html; charset=utf-8\", MG_INDEX_HTML);\n");
+        fputs("static const char *MG_STATIC_DIR = \"", out);
+        if (app_cfg.static_dir.len >= 2) emit_span_unquoted_c(src, app_cfg.static_dir, out);
+        fputs("\";\n\n", out);
+
+        fputs("static void mg_handle_client(int cfd) {\n"
+              "    mg_use_arena = true;\n"
+              "    size_t hdr_end = 0, total = 0;\n"
+              "    char *req = mg_read_http_req(cfd, &hdr_end, &total);\n"
+              "    if (!req) { mg_close_sock(cfd); mg_arena_reset(); return; }\n"
+              "    const char *body = req + hdr_end;\n"
+              "    const char *sp1 = strchr(req, ' ');\n"
+              "    const char *sp2 = sp1 ? strchr(sp1 + 1, ' ') : NULL;\n"
+              "    char method[16] = {0}; char full_url[2048] = {0};\n"
+              "    if (sp1 && sp2) {\n"
+              "        size_t ml = (size_t)(sp1 - req); if (ml > 15) ml = 15;\n"
+              "        memcpy(method, req, ml);\n"
+              "        size_t ul = (size_t)(sp2 - (sp1 + 1)); if (ul > 2047) ul = 2047;\n"
+              "        memcpy(full_url, sp1 + 1, ul);\n"
+              "    }\n"
+              "    char *qmark = strchr(full_url, '?');\n"
+              "    if (qmark) { *qmark = '\\0'; mg_req_query_val = qmark + 1; } else { mg_req_query_val = \"\"; }\n"
+              "    mg_req_path_val = full_url[0] ? full_url : \"/\";\n"
+              "    const char *hstart = strstr(req, \"\\r\\n\");\n"
+              "    mg_req_hdrs_val = hstart ? hstart + 2 : \"\";\n\n"
+              "    bool is_get = (strcmp(method, \"GET\") == 0 || strcmp(method, \"HEAD\") == 0);\n"
+              "    if (false) {\n", out);
 
         for (size_t i = 0; i < prog->fn_count; i++) {
             FnDecl *fn = &prog->fns[i];
             if (fn->kind != FN_PEAK) continue;
-            fprintf(out, "        } else if (strncmp(req, \"POST /_mg/%.*s \", %zu) == 0) {\n",
-                    (int)fn->name.len, src + fn->name.start, 11 + fn->name.len);
+            fprintf(out, "    } else if (strcmp(method, \"POST\") == 0 && strcmp(mg_req_path_val, \"/_mg/%.*s\") == 0) {\n",
+                    (int)fn->name.len, src + fn->name.start);
             Type ret = resolve_type_ref(&g, fn->return_type, fn->return_is_list);
-            fputs("            ", out);
+            fputs("        ", out);
             if (ret.kind != TY_VOID) {
                 emit_c_type(&g, ret);
                 fputs(" _res = ", out);
@@ -1974,10 +2180,54 @@ bool gen_c(const char *file, const char *src, size_t src_len,
             emit_json_return(&g, ret);
         }
 
-        fputs("        } else {\n"
-              "            mg_send(cfd, \"text/plain\", \"not found\");\n"
-              "        }\n"
-              "        mg_close_sock(cfd);\n"
+        for (size_t i = 0; i < route_count; i++) {
+            fputs("    } else if (is_get && strcmp(mg_req_path_val, \"", out);
+            emit_span_unquoted_c(src, routes[i].path, out);
+            fputs("\") == 0) {\n", out);
+            fprintf(out, "        const char *_rb = %.*s();\n", (int)routes[i].handler.len, src + routes[i].handler.start);
+            fputs("        mg_send(cfd, \"", out);
+            if (routes[i].ctype.len >= 2) emit_span_unquoted_c(src, routes[i].ctype, out);
+            else fputs("text/plain; charset=utf-8", out);
+            fputs("\", _rb ? _rb : \"\");\n", out);
+        }
+
+        fputs("    } else if (is_get && strcmp(mg_req_path_val, \"/\") != 0 && mg_serve_static(cfd, MG_STATIC_DIR, mg_req_path_val)) {\n"
+              "    } else if (is_get && strchr(mg_req_path_val, '.') == NULL && !strstr(mg_req_path_val, \"..\")) {\n"
+              "        mg_send(cfd, \"text/html; charset=utf-8\", MG_INDEX_HTML);\n"
+              "    } else {\n"
+              "        mg_send_status(cfd, 404, \"Not Found\", \"text/plain\", \"not found\", 9);\n"
+              "    }\n"
+              "    mg_close_sock(cfd);\n"
+              "    mg_arena_reset();\n"
+              "}\n\n", out);
+
+        fputs("#ifdef _WIN32\n"
+              "static DWORD WINAPI mg_client_thread(LPVOID arg) { mg_handle_client((int)(intptr_t)arg); return 0; }\n"
+              "#else\n"
+              "static void *mg_client_thread(void *arg) { mg_handle_client((int)(intptr_t)arg); return NULL; }\n"
+              "#endif\n\n"
+              "static void mg_serve(int port) {\n"
+              "#ifdef _WIN32\n"
+              "    WSADATA _wsa; WSAStartup(MAKEWORD(2, 2), &_wsa);\n"
+              "#else\n"
+              "    signal(SIGPIPE, SIG_IGN);\n"
+              "#endif\n"
+              "    int sfd = (int)socket(AF_INET, SOCK_STREAM, 0);\n"
+              "    int opt = 1; setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, (const char *)&opt, sizeof(opt));\n"
+              "    struct sockaddr_in addr = {0}; addr.sin_family = AF_INET; addr.sin_addr.s_addr = INADDR_ANY; addr.sin_port = htons((uint16_t)port);\n"
+              "    if (bind(sfd, (struct sockaddr *)&addr, sizeof(addr)) != 0) { perror(\"bind\"); exit(1); }\n"
+              "    listen(sfd, 64);\n"
+              "    printf(\"mg listening on http://127.0.0.1:%d\\n\", port); fflush(stdout);\n"
+              "    for (;;) {\n"
+              "        int cfd = (int)accept(sfd, NULL, NULL); if (cfd < 0) continue;\n"
+              "#ifdef _WIN32\n"
+              "        HANDLE th = CreateThread(NULL, 0, mg_client_thread, (LPVOID)(intptr_t)cfd, 0, NULL);\n"
+              "        if (th) CloseHandle(th); else mg_close_sock(cfd);\n"
+              "#else\n"
+              "        pthread_t th;\n"
+              "        if (pthread_create(&th, NULL, mg_client_thread, (void *)(intptr_t)cfd) == 0) pthread_detach(th);\n"
+              "        else mg_close_sock(cfd);\n"
+              "#endif\n"
               "    }\n"
               "}\n\n", out);
     }
@@ -1985,8 +2235,10 @@ bool gen_c(const char *file, const char *src, size_t src_len,
     // 5. Emit main()
     if (out) fputs("int main(void) {\n", out);
     for (size_t i = 0; i < prog->stmt_count && !g.had_error; i++) {
-        if (is_beee_app(src, prog->stmts[i], NULL, NULL)) {
-            if (out) fprintf(out, "    mg_serve(%lld);\n", app_port);
+        if (is_beee_app(src, prog->stmts[i], NULL)) {
+            if (out) fprintf(out, "    mg_serve(%lld);\n", app_cfg.port);
+        } else if (is_beee_route(src, prog->stmts[i], NULL)) {
+            // registered above in mg_handle_client
         } else {
             emit_stmt(&g, prog->stmts[i], 1);
         }

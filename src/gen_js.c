@@ -17,12 +17,15 @@ static const FnDecl *find_js_fn(const char *src, const Program *prog, Span name)
 }
 
 static void js_emit_str(const char *src, Span s, FILE *out) {
-    const char *raw = src + s.start + 1;
-    size_t len = s.len >= 2 ? s.len - 2 : 0;
+    bool triple = s.len >= 6 && memcmp(src + s.start, "\"\"\"", 3) == 0;
+    const char *raw = src + s.start + (triple ? 3 : 1);
+    size_t len = triple ? (s.len - 6) : (s.len >= 2 ? s.len - 2 : 0);
     fputc('"', out);
     for (size_t i = 0; i < len; i++) {
         char c = raw[i];
-        if (c == '"' && (i == 0 || raw[i - 1] != '\\')) fputs("\\\"", out);
+        if (c == '\n') fputs("\\n", out);
+        else if (c == '\r') {}
+        else if (c == '"' && (i == 0 || raw[i - 1] != '\\')) fputs("\\\"", out);
         else fputc(c, out);
     }
     fputc('"', out);
@@ -75,6 +78,18 @@ static void js_emit_expr(const char *src, const Program *prog, Expr *e, FILE *ou
         }
         case EXPR_CALL: {
             Span callee = e->as.call.callee;
+            if (js_span_eq_str(src, callee, "list_int") || js_span_eq_str(src, callee, "list_float") ||
+                js_span_eq_str(src, callee, "list_text") || js_span_eq_str(src, callee, "list_bool") ||
+                js_span_eq_str(src, callee, "list")) {
+                fputs("[]", out);
+                break;
+            }
+            if (js_span_eq_str(src, callee, "map_int") || js_span_eq_str(src, callee, "map_float") ||
+                js_span_eq_str(src, callee, "map_text") || js_span_eq_str(src, callee, "map_bool") ||
+                js_span_eq_str(src, callee, "map")) {
+                fputs("({})", out);
+                break;
+            }
             const FnDecl *target = e->as.call.receiver ? NULL : find_js_fn(src, prog, callee);
             if (target) fputs("(await ", out);
             if (js_span_eq_str(src, callee, "str")) fputs("mg_str(", out);
@@ -89,6 +104,22 @@ static void js_emit_expr(const char *src, const Program *prog, Expr *e, FILE *ou
             else if (js_span_eq_str(src, callee, "dom_html")) fputs("mg_dom_html(", out);
             else if (js_span_eq_str(src, callee, "store_get")) fputs("mg_store_get(", out);
             else if (js_span_eq_str(src, callee, "store_set")) fputs("mg_store_set(", out);
+            else if (js_span_eq_str(src, callee, "url_path")) fputs("mg_url_path(", out);
+            else if (js_span_eq_str(src, callee, "query_param")) fputs("mg_query_param(", out);
+            else if (js_span_eq_str(src, callee, "go")) fputs("mg_go(", out);
+            else if (js_span_eq_str(src, callee, "on")) fputs("mg_on(", out);
+            else if (js_span_eq_str(src, callee, "has")) fputs("mg_has(", out);
+            else if (js_span_eq_str(src, callee, "del")) fputs("mg_del(", out);
+            else if (js_span_eq_str(src, callee, "keys")) fputs("mg_keys(", out);
+            else if (js_span_eq_str(src, callee, "trim")) fputs("mg_trim(", out);
+            else if (js_span_eq_str(src, callee, "lower")) fputs("mg_lower(", out);
+            else if (js_span_eq_str(src, callee, "upper")) fputs("mg_upper(", out);
+            else if (js_span_eq_str(src, callee, "starts_with")) fputs("mg_starts_with(", out);
+            else if (js_span_eq_str(src, callee, "ends_with")) fputs("mg_ends_with(", out);
+            else if (js_span_eq_str(src, callee, "index_of")) fputs("mg_index_of(", out);
+            else if (js_span_eq_str(src, callee, "slice")) fputs("mg_slice(", out);
+            else if (js_span_eq_str(src, callee, "html_esc")) fputs("mg_html_esc(", out);
+            else if (js_span_eq_str(src, callee, "now")) fputs("mg_now(", out);
             else if (js_span_eq_str(src, callee, "contains")) fputs("mg_contains(", out);
             else if (js_span_eq_str(src, callee, "replace")) fputs("mg_replace(", out);
             else if (js_span_eq_str(src, callee, "split")) fputs("mg_split(", out);
@@ -280,8 +311,27 @@ void gen_js(const char *src, const Program *prog, Span entry_valley, FILE *out) 
           "function mg_dom_html(id, h) { const el = document.getElementById(id); if (el) el.innerHTML = h; }\n"
           "function mg_store_get(k) { return localStorage.getItem(k) || ''; }\n"
           "function mg_store_set(k, v) { localStorage.setItem(k, v); }\n"
+          "function mg_url_path() { return location.pathname || '/'; }\n"
+          "function mg_query_param(k) { return new URLSearchParams(location.search).get(k) || ''; }\n"
+          "function mg_go(p) { history.pushState(null, '', p); mg_root.innerHTML = ''; if (typeof mg_entry_fn === 'function') mg_entry_fn(); }\n"
+          "function mg_on(id, ev, fn) {\n"
+          "  const el = document.getElementById(id);\n"
+          "  if (el) el.addEventListener(ev, (e) => { if (ev === 'submit') e.preventDefault(); fn(); });\n"
+          "}\n"
+          "function mg_has(m, k) { return Object.prototype.hasOwnProperty.call(m, k); }\n"
+          "function mg_del(m, k) { delete m[k]; }\n"
+          "function mg_keys(m) { return Object.keys(m); }\n"
+          "function mg_trim(s) { return s.trim(); }\n"
+          "function mg_lower(s) { return s.toLowerCase(); }\n"
+          "function mg_upper(s) { return s.toUpperCase(); }\n"
+          "function mg_starts_with(s, p) { return s.startsWith(p); }\n"
+          "function mg_ends_with(s, suf) { return s.endsWith(suf); }\n"
+          "function mg_index_of(s, sub) { return s.indexOf(sub); }\n"
+          "function mg_slice(s, a, b) { return s.slice(Math.max(0, a), b); }\n"
+          "function mg_html_esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;'); }\n"
+          "function mg_now() { return Math.floor(Date.now() / 1000); }\n"
           "function mg_str(x) { return String(x); }\n"
-          "function mg_len(x) { return x.length; }\n"
+          "function mg_len(x) { return (typeof x === 'string' || Array.isArray(x)) ? x.length : Object.keys(x).length; }\n"
           "function mg_int(x) { return parseInt(x, 10) || 0; }\n"
           "function mg_push(a, v) { a.push(v); }\n"
           "function mg_ridge(a) { a.sort((x, y) => typeof x === 'number' ? x - y : String(x).localeCompare(String(y))); }\n"
@@ -326,6 +376,8 @@ void gen_js(const char *src, const Program *prog, Span entry_valley, FILE *out) 
     }
 
     if (entry_valley.len > 0) {
-        fprintf(out, "%.*s();\n", (int)entry_valley.len, src + entry_valley.start);
+        fprintf(out, "const mg_entry_fn = %.*s;\nwindow.addEventListener('popstate', () => { mg_root.innerHTML = ''; mg_entry_fn(); });\n%.*s();\n",
+                (int)entry_valley.len, src + entry_valley.start,
+                (int)entry_valley.len, src + entry_valley.start);
     }
 }

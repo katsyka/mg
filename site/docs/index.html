@@ -150,7 +150,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1</code></pre>
 
       <div class="spread">
         <div class="prose">
-          <p>Comments start with <code>//</code> and run to the end of the line. Strings accept either double quotes <code>"..."</code> or single quotes <code>'...'</code> with standard escapes (<code>\n</code>, <code>\r</code>, <code>\t</code>, <code>\"</code>, <code>\\</code>).</p>
+          <p>Comments start with <code>//</code> and run to the end of the line. Strings accept <code>"..."</code>, <code>'...'</code>, or triple-quoted multiline <code>"""..."""</code> with standard escapes (<code>\n</code>, <code>\r</code>, <code>\t</code>, <code>\"</code>, <code>\\</code>). Newlines are ignored inside <code>(...)</code> calls and <code>[...]</code> lists.</p>
           <p>The <code>+</code> operator adds <code>int</code> / <code>float</code> numbers (promoting <code>int + float</code> to <code>float</code>) and concatenates <code>text + text</code>. The <code>%</code> modulo operator is <code>int</code>-only.</p>
 
           <h3 class="subhead">Keywords (19)</h3>
@@ -220,7 +220,7 @@ msg = <span class="str">"sum="</span> + str(a)
       <div class="plate-spread">
         <div class="spread" style="grid-template-columns: 1fr;">
           <div class="prose">
-            <p>Primitives are <code>int</code> (64-bit signed <code>int64_t</code>), <code>float</code> (<code>double</code>), <code>text</code> (<code>const char *</code>), and <code>bool</code> (<code>true</code> / <code>false</code>). Lists are written <code>[T]</code> in signatures and created with literals like <code>[10, 20, 30]</code> or empty typed constructors (<code>list_int()</code>, <code>list_float()</code>, <code>list_text()</code>, <code>list_bool()</code>).</p>
+            <p>Primitives are <code>int</code> (64-bit signed <code>int64_t</code>), <code>float</code> (<code>double</code>), <code>text</code> (<code>const char *</code>), and <code>bool</code> (<code>true</code> / <code>false</code>). Lists are written <code>[T]</code> in signatures and created with literals like <code>[10, 20, 30]</code>, <code>list(T)</code> (including <code>list(Stone)</code>), or <code>list_int()</code>..<code>list_bool()</code>. Maps (<code>text -> T</code>) are created with <code>map(T)</code> or <code>map_int()</code>..<code>map_bool()</code> and indexed via <code>m[k]</code>.</p>
             <p>Define composite data with <code>stone</code>. When writing a struct literal inside a condition, assign it to a variable first—bare struct literals are disallowed directly in <code>if</code>, <code>while</code>, and <code>for</code> headers so braces never clash with block openers.</p>
           </div>
 
@@ -319,7 +319,7 @@ smallest = n
     <!-- 6. Full-Stack Web -->
     <section class="chapter" id="fullstack" data-label="beee.app">
       <h2 class="chapter-title">Full-Stack Web with <code>beee.app</code></h2>
-      <p class="chapter-lead">End a file with <code>beee.app(entry_valley, port=7192)</code> to compile a standalone HTTP/1.1 binary (POSIX sockets on Linux/macOS, Winsock2 on Windows).</p>
+      <p class="chapter-lead">End a file with <code>beee.app(page, port=7192, title="...", css="/style.css", static="./public", head="...")</code> to compile a multi-threaded HTTP/1.1 binary (POSIX pthreads / Winsock2) with per-request arena cleanup, SPA fallback, and <code>beee.route</code> endpoints.</p>
 
       <div class="spread">
         <div class="code-wrap">
@@ -384,6 +384,21 @@ beee.app(page, port=<span class="num">7192</span>)</code></pre>
             <tr data-search-item data-search-kind="valley" data-search-title="store_set(k, v)" data-search-sub="Write string value to localStorage">
               <td><code>store_set(k, v)</code></td><td><code>(text, text) -> void</code></td><td>Writes <code>localStorage.setItem(k, v)</code>.</td>
             </tr>
+            <tr data-search-item data-search-kind="valley" data-search-title="url_path() / query_param(k)" data-search-sub="Read current browser URL pathname or query parameter">
+              <td><code>url_path()</code> / <code>query_param(k)</code></td><td><code>-> text</code></td><td>Reads <code>location.pathname</code> or URL query parameter <code>k</code>.</td>
+            </tr>
+            <tr data-search-item data-search-kind="valley" data-search-title="go(path)" data-search-sub="Client-side SPA navigation via history.pushState">
+              <td><code>go(path)</code></td><td><code>(text) -> void</code></td><td>Navigates via <code>history.pushState</code> and re-renders entry <code>valley</code>.</td>
+            </tr>
+            <tr data-search-item data-search-kind="valley" data-search-title="on(id, ev, handler)" data-search-sub="Attach DOM event listener (auto-prevents default on submit)">
+              <td><code>on(id, ev, fn)</code></td><td><code>(text, text, fn) -> void</code></td><td>Binds 0-arg <code>valley</code>/<code>fn</code> handler to element <code>id</code>.</td>
+            </tr>
+            <tr data-search-item data-search-kind="server" data-search-title="req_path() / req_query(k) / req_header(k) / req_cookie(k)" data-search-sub="Read HTTP request path, query, header, or cookie inside peak">
+              <td><code>req_path/query/header/cookie</code></td><td><code>-> text</code></td><td>Server-side request context helpers inside <code>peak</code> and <code>beee.route</code>.</td>
+            </tr>
+            <tr data-search-item data-search-kind="server" data-search-title="beee.route(path, fn[, ctype])" data-search-sub="Register a custom GET route returning text">
+              <td><code>beee.route(p, fn[, ctype])</code></td><td><code>void</code></td><td>Serves <code>GET p</code> from a 0-arg <code>peak</code>/<code>fn</code> returning <code>text</code>.</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -423,13 +438,16 @@ beee.app(page, port=<span class="num">7192</span>)</code></pre>
             <tr data-cat="files"><td><code>write_file(p, s)</code></td><td class="alias-col"><code>carve(p, s)</code></td><td><code>(text, text) -> bool</code> — overwrites file, returns success.</td></tr>
             <tr data-cat="files"><td><code>append_file(p, s)</code></td><td class="alias-col"><code>stack(p, s)</code></td><td><code>(text, text) -> bool</code> — appends text to file.</td></tr>
 
+            <tr data-cat="lists"><td><code>list(T)</code></td><td class="alias-col">—</td><td><code>(Type) -> [T]</code> — empty typed list (supports <code>stone</code> types).</td></tr>
             <tr data-cat="lists"><td><code>list_int()</code></td><td class="alias-col">—</td><td><code>() -> [int]</code> — empty typed integer list.</td></tr>
             <tr data-cat="lists"><td><code>list_float()</code></td><td class="alias-col">—</td><td><code>() -> [float]</code> — empty typed float list.</td></tr>
             <tr data-cat="lists"><td><code>list_text()</code></td><td class="alias-col">—</td><td><code>() -> [text]</code> — empty typed string list.</td></tr>
             <tr data-cat="lists"><td><code>list_bool()</code></td><td class="alias-col">—</td><td><code>() -> [bool]</code> — empty typed boolean list.</td></tr>
+            <tr data-cat="lists"><td><code>map(T)</code> / <code>map_text()</code></td><td class="alias-col">—</td><td><code>() -> map(T)</code> — string-keyed map (<code>map_int</code>, <code>map_float</code>, <code>map_text</code>, <code>map_bool</code>).</td></tr>
+            <tr data-cat="lists"><td><code>has(m, k)</code> / <code>del(m, k)</code></td><td class="alias-col">—</td><td>Check or delete key <code>k</code> in map <code>m</code>; <code>keys(m) -> [text]</code>.</td></tr>
             <tr data-cat="lists"><td><code>push(xs, v)</code></td><td class="alias-col"><code>hoof(xs, v)</code></td><td><code>([T], T) -> void</code> — appends element in place.</td></tr>
             <tr data-cat="lists"><td><code>sort(xs)</code></td><td class="alias-col"><code>ridge(xs)</code></td><td><code>([T]) -> void</code> — sorts <code>[int]</code>, <code>[float]</code>, or <code>[text]</code> in place.</td></tr>
-            <tr data-cat="lists"><td><code>len(x)</code></td><td class="alias-col">—</td><td><code>(text | [T]) -> int</code> — length of string or list.</td></tr>
+            <tr data-cat="lists"><td><code>len(x)</code></td><td class="alias-col">—</td><td><code>(text | [T] | map) -> int</code> — length of string, list, or map.</td></tr>
 
             <tr data-cat="text"><td><code>s[i]</code></td><td class="alias-col">—</td><td><code>text[int] -> text</code> — single-character string at index <code>i</code>.</td></tr>
             <tr data-cat="text"><td><code>str(x)</code></td><td class="alias-col">—</td><td><code>(int | float | text | bool) -> text</code> — converts value to string.</td></tr>
@@ -438,6 +456,11 @@ beee.app(page, port=<span class="num">7192</span>)</code></pre>
             <tr data-cat="text"><td><code>contains(s, sub)</code></td><td class="alias-col">—</td><td><code>(text, text) -> bool</code> — checks substring presence.</td></tr>
             <tr data-cat="text"><td><code>replace(s, a, b[, n])</code></td><td class="alias-col">—</td><td><code>(text, text, text[, int]) -> text</code> — replaces all or first <code>n</code> matches.</td></tr>
             <tr data-cat="text"><td><code>count_char(s, sub)</code></td><td class="alias-col">—</td><td><code>(text, text) -> int</code> — counts non-overlapping occurrences of <code>sub</code>.</td></tr>
+            <tr data-cat="text"><td><code>trim(s)</code> / <code>lower(s)</code> / <code>upper(s)</code></td><td class="alias-col">—</td><td><code>(text) -> text</code> — trims ASCII whitespace or converts case.</td></tr>
+            <tr data-cat="text"><td><code>starts_with(s, p)</code> / <code>ends_with(s, suf)</code></td><td class="alias-col">—</td><td><code>(text, text) -> bool</code> — prefix or suffix check.</td></tr>
+            <tr data-cat="text"><td><code>index_of(s, sub)</code> / <code>slice(s, a, b)</code></td><td class="alias-col">—</td><td>Find substring index (<code>-1</code> if missing) or slice <code>[a, b)</code>.</td></tr>
+            <tr data-cat="text"><td><code>html_esc(s)</code></td><td class="alias-col">—</td><td><code>(text) -> text</code> — escapes <code>&amp; &lt; &gt; &quot; &#39;</code> for safe HTML.</td></tr>
+            <tr data-cat="io"><td><code>now()</code> / <code>env(k[, def])</code></td><td class="alias-col">—</td><td>Unix timestamp (<code>int</code>) or environment variable lookup (<code>text</code>).</td></tr>
 
             <tr data-cat="bases"><td><code>to_base(n, b)</code></td><td class="alias-col">—</td><td><code>(int, int) -> text</code> — converts integer <code>n</code> to base <code>2..36</code> (uppercase).</td></tr>
             <tr data-cat="bases"><td><code>from_base(s, b)</code></td><td class="alias-col">—</td><td><code>(text, int) -> int</code> — parses base <code>2..36</code> string (case-insensitive) to int.</td></tr>
@@ -490,11 +513,17 @@ beee.app(page, port=<span class="num">7192</span>)</code></pre>
                 <tr data-search-item data-search-kind="herd" data-search-title='herd "./file.mg"' data-search-sub="Import stones and functions from a relative .mg file">
                   <td><code>herd "./lib.mg"</code></td><td><code>fn</code> / <code>stone</code></td><td>Resolved relative to the importing file; span-checked before merge.</td>
                 </tr>
-                <tr data-search-item data-search-kind="herd" data-search-title="http.get / http.post" data-search-sub='herd "http" — HTTP GET and POST via curl'>
-                  <td><code>herd "http"</code></td><td><code>http.get(url)</code><br/><code>http.post(url, body)</code></td><td>Returns response body as <code>text</code> (uses <code>curl</code> / <code>curl.exe</code>).</td>
+                <tr data-search-item data-search-kind="herd" data-search-title="http.get / http.post" data-search-sub='herd "http" — HTTP GET and POST with optional custom header'>
+                  <td><code>herd "http"</code></td><td><code>http.get(url[, hdr])</code><br/><code>http.post(url, body[, hdr])</code></td><td>Returns response body as <code>text</code> (uses <code>curl</code> / <code>curl.exe</code>).</td>
                 </tr>
                 <tr data-search-item data-search-kind="herd" data-search-title="cave.exec / query / one / esc" data-search-sub='herd "cave" — built-in SQLite3 database engine'>
-                  <td><code>herd "cave"</code></td><td><code>cave.exec(db, sql)</code><br/><code>cave.query(db, sql) -> [text]</code><br/><code>cave.one(db, sql) -> text</code><br/><code>cave.esc(s) -> text</code></td><td>Built-in SQLite3 wrapper. <code>cave.esc</code> doubles single quotes before interpolation.</td>
+                  <td><code>herd "cave"</code></td><td><code>cave.exec(db, sql)</code><br/><code>cave.query(db, sql) -> [text]</code><br/><code>cave.one(db, sql) -> text</code><br/><code>cave.esc(s) -> text</code></td><td>Built-in SQLite3 wrapper with 5s busy timeout. <code>cave.esc</code> doubles single quotes.</td>
+                </tr>
+                <tr data-search-item data-search-kind="herd" data-search-title="crypto.sha256 / rand_hex / hash_pass / verify_pass" data-search-sub='herd "crypto" — pure C99 SHA-256, CSPRNG tokens, salted password hashing'>
+                  <td><code>herd "crypto"</code></td><td><code>crypto.sha256(s)</code><br/><code>crypto.rand_hex(n)</code><br/><code>crypto.hash_pass(p)</code><br/><code>crypto.verify_pass(p, h)</code></td><td>Pure C99 SHA-256, OS CSPRNG hex tokens, and 10k-round salted password hashes.</td>
+                </tr>
+                <tr data-search-item data-search-kind="herd" data-search-title="json.get / int / float / bool / len / has" data-search-sub='herd "json" — dot/index path JSON reader'>
+                  <td><code>herd "json"</code></td><td><code>json.get(raw, path)</code><br/><code>json.int / float / bool(raw, path)</code><br/><code>json.len / has(raw, path)</code></td><td>Reads nested keys and array indices like <code>"user.items.0.title"</code>.</td>
                 </tr>
               </tbody>
             </table>
@@ -629,7 +658,8 @@ nums = list_int()
             <tr><td><code>src/diag.c</code></td><td>Span-based human diagnostics (<code>slipped in file:line:col</code>) and <code>--llm</code> formatter.</td></tr>
             <tr><td><code>src/ast.c</code></td><td>Tagged-union AST nodes allocated from an 8-byte-aligned bump <code>Arena</code>.</td></tr>
             <tr><td><code>src/parser.c</code></td><td>Recursive-descent + precedence-climbing parser with <code>allow_struct_lit</code> guard.</td></tr>
-            <tr><td><code>src/gen_c.c</code></td><td>Lexical scope stack, static type inference, C99 emitter, and POSIX/Winsock2 HTTP server.</td></tr>
+            <tr><td><code>src/runtime_emit.c</code></td><td>Per-request Arena, <code>MgStrBuf</code>, maps, crypto, JSON walker, and threaded HTTP/1.1 runtime.</td></tr>
+            <tr><td><code>src/gen_c.c</code></td><td>Lexical scope stack, static type inference, C99 emission, routes, and static files.</td></tr>
             <tr><td><code>src/gen_js.c</code></td><td>Browser JS emitter generating async <code>fetch("/_mg/&lt;peak&gt;")</code> stubs for <code>valley</code>.</td></tr>
             <tr><td><code>src/main.c</code></td><td>CLI driver (<code>run</code>, <code>check</code>, <code>outline</code>, <code>build</code>) and relative <code>herd</code> loader.</td></tr>
           </tbody>

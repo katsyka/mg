@@ -206,6 +206,7 @@ static Expr *parse_postfix(Parser *p) {
         if (p->cur.kind == TOK_LPAREN && expr &&
             (expr->kind == EXPR_IDENT || expr->kind == EXPR_FIELD)) {
             advance(p); // consume '('
+            skip_newlines(p);
             bool prev = p->allow_struct_lit;
             p->allow_struct_lit = true;
             Expr *tmp[16];
@@ -217,6 +218,7 @@ static Expr *parse_postfix(Parser *p) {
                     arg_name = p->cur.span;
                     advance(p);
                     advance(p);
+                    skip_newlines(p);
                 }
                 Expr *val = parse_expr(p);
                 if (count < 16) {
@@ -224,8 +226,13 @@ static Expr *parse_postfix(Parser *p) {
                     tmp_names[count] = arg_name;
                     count++;
                 }
-                if (p->cur.kind == TOK_COMMA) advance(p);
-                else break;
+                skip_newlines(p);
+                if (p->cur.kind == TOK_COMMA) {
+                    advance(p);
+                    skip_newlines(p);
+                } else {
+                    break;
+                }
             }
             p->allow_struct_lit = prev;
             expect(p, TOK_RPAREN, "expected ')' after arguments", "close the call with ')'");

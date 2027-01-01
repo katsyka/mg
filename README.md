@@ -108,22 +108,23 @@ ERR main.mg:3:5 | type mismatch on reassignment | fix: int
 | Category | Functions / Syntax |
 | :--- | :--- |
 | **I/O** | `print(...)` / `bleat(...)`, `input([prompt])` / `sniff([prompt])`, `read_file(path)` / `graze(path)`, `write_file(p, s)` / `carve(p, s)`, `append_file(p, s)` / `stack(p, s)` |
-| **Lists** | `[1, 2, 3]`, `list_int()`, `list_float()`, `list_text()`, `list_bool()`, `push(xs, v)` / `hoof(xs, v)`, `sort(xs)` / `ridge(xs)`, `len(xs)`, `xs[i]` |
-| **Text & Base** | `s[i]`, `len(s)`, `str(x)`, `int(x)`, `split(s, sep)`, `contains(s, sub)`, `replace(s, old, new[, count])`, `to_base(n, b)`, `from_base(s, b)`, `convert_base(s, fb, tb)`, `count_char(s, sub)` |
-| **Web (`valley`)** | `show(...)`, `html(s)`, `dom_val(id)`, `dom_set(id, v)`, `dom_html(id, h)`, `store_get(k)`, `store_set(k, v)`, `beee.app(entry, port=8080)` |
-| **Packages (`herd`)** | `herd "./file.mg"` (local modules), `herd "http"` (`http.get`, `http.post`), `herd "cave"` (SQLite: `cave.exec`, `cave.query`, `cave.one`, `cave.esc`) |
+| **Lists & Maps** | `[1, 2, 3]`, `list(T)`, `list_int()`, `list_float()`, `list_text()`, `list_bool()`, `push(xs, v)` / `hoof(xs, v)`, `sort(xs)` / `ridge(xs)`, `map(T)`, `map_int()`, `map_float()`, `map_text()`, `map_bool()`, `has(m, k)`, `del(m, k)`, `keys(m)`, `len(x)` |
+| **Text, Time & Base** | `s[i]`, `str(x)`, `int(x)`, `split(s, sep)`, `contains(s, sub)`, `replace(s, old, new[, count])`, `trim(s)`, `lower(s)`, `upper(s)`, `starts_with(s, p)`, `ends_with(s, suf)`, `index_of(s, sub)`, `slice(s, a, b)`, `html_esc(s)`, `now()`, `env(k[, def])`, `to_base(n, b)`, `from_base(s, b)`, `convert_base(s, fb, tb)`, `count_char(s, sub)` |
+| **Web (`valley` & `beee`)** | `show(...)`, `html(s)`, `dom_val(id)`, `dom_set(id, v)`, `dom_html(id, h)`, `store_get(k)`, `store_set(k, v)`, `url_path()`, `query_param(k)`, `go(path)`, `on(id, ev, fn)`, `req_path()`, `req_query(k)`, `req_header(k)`, `req_cookie(k)`, `beee.route(path, fn[, ctype=...])`, `beee.app(entry, port=..., title=..., css=..., static=..., head=...)` |
+| **Packages (`herd`)** | `herd "./file.mg"` (local modules), `herd "http"` (`http.get`, `http.post`), `herd "cave"` (SQLite: `cave.exec`, `cave.query`, `cave.one`, `cave.esc`), `herd "crypto"` (`sha256`, `rand_hex`, `hash_pass`, `verify_pass`), `herd "json"` (`get`, `int`, `float`, `bool`, `len`, `has`) |
 
 ## Compiler Architecture
 
 ```text
 src/
-  lexer.h / lexer.c   Single-pass scanner producing zero-copy Span tokens
-  diag.h  / diag.c    Span-based human ("slipped in ...") and --llm diagnostics
-  ast.h   / ast.c     Tagged-union AST nodes allocated in a single Arena
-  parser.c            Recursive-descent + precedence-climbing parser
-  gen_c.h / gen_c.c   Scope-checked type inference, C99 emission, HTTP server runtime
-  gen_js.h / gen_js.c Browser JS + async/await RPC emitter for valley functions
-  main.c              CLI driver (run, check, outline, build) + local herd loader
+  lexer.h / lexer.c               Single-pass scanner producing zero-copy Span tokens (incl. """...""")
+  diag.h  / diag.c                Span-based human ("slipped in ...") and --llm diagnostics
+  ast.h   / ast.c                 Tagged-union AST nodes allocated in a single Arena
+  parser.c                        Recursive-descent + precedence-climbing parser
+  runtime_emit.h / runtime_emit.c Per-request Arena, MgStrBuf, maps, crypto, JSON, threaded HTTP/1.1
+  gen_c.h / gen_c.c               Scope-checked type inference, C99 emission, routes & static files
+  gen_js.h / gen_js.c             Browser JS + async/await RPC emitter for valley functions
+  main.c                          CLI driver (run, check, outline, build) + local herd loader
 ```
 
 ## AI Agent Skill

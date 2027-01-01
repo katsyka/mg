@@ -295,7 +295,7 @@ int main(int argc, char **argv) {
     snprintf(cmd, sizeof(cmd), "gcc -O2 \"%s\" -o \"%s\" -lws2_32", out_c, target);
 #else
     const char *target = (mode == MODE_BUILD) ? out_bin : "/tmp/mg_out";
-    snprintf(cmd, sizeof(cmd), "gcc -O2 \"%s\" -o \"%s\"", out_c, target);
+    snprintf(cmd, sizeof(cmd), "gcc -O2 \"%s\" -o \"%s\" -pthread", out_c, target);
 #endif
     if (system(cmd) != 0) {
         fprintf(stderr, "slipped during C backend compilation\n");

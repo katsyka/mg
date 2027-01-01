@@ -103,6 +103,23 @@ Token lexer_next(Lexer *l) {
         return make_token(match_keyword(l->src + start, len), start, len);
     }
 
+    if (c == '"' && peek(l) == '"' && peek_next(l) == '"') {
+        advance(l);
+        advance(l);
+        while (!at_end(l)) {
+            if (peek(l) == '"' && peek_next(l) == '"' &&
+                (l->pos + 2 < l->len && l->src[l->pos + 2] == '"')) {
+                advance(l);
+                advance(l);
+                advance(l);
+                return make_token(TOK_STRING, start, l->pos - start);
+            }
+            if (peek(l) == '\\' && l->pos + 1 < l->len) advance(l);
+            advance(l);
+        }
+        return make_error(start, l->pos - start, "unterminated multiline string — missing closing \"\"\"");
+    }
+
     if (c == '"' || c == '\'') {
         while (!at_end(l) && peek(l) != c && peek(l) != '\n') {
             if (peek(l) == '\\' && l->pos + 1 < l->len) advance(l);
