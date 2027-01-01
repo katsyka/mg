@@ -94,6 +94,32 @@ beee.app(page, port=7192)
 
 `./mg examples/web_demo.mg` compiles a standalone POSIX TCP HTTP/1.1 server serving `/` and `POST /_mg/save`.
 
+**Emitted C99 (`mg --emit-c examples/web_demo.mg`, excerpt):**
+
+```c
+typedef struct {
+    long long id;
+    const char * body;
+} Note;
+
+Note save(const char * body) {
+    return (Note){ .id = 1LL, .body = body };
+}
+
+// Auto-generated RPC route for peak save(...)
+} else if (strcmp(method, "POST") == 0 && strcmp(mg_req_path_val, "/_mg/save") == 0) {
+    Note _res = save(mg_json_str(body, "body"));
+    MgStrBuf _sb = {0};
+    mg_sb_add(&_sb, "{");
+    mg_sb_add(&_sb, "\"id\":");
+    { char _nb[64]; snprintf(_nb, sizeof(_nb), "%lld", (long long)(_res.id)); mg_sb_add(&_sb, _nb); }
+    mg_sb_add(&_sb, ",");
+    mg_sb_add(&_sb, "\"body\":");
+    mg_sb_json_str(&_sb, (_res.body));
+    mg_sb_add(&_sb, "}");
+    mg_send(cfd, "application/json", _sb.data ? _sb.data : "null");
+```
+
 ### 3. Diagnostics (`human` vs `--llm`)
 
 Human output:
@@ -125,6 +151,8 @@ ERR main.mg:3:5 | type mismatch on reassignment | fix: int
 
 ## Compiler Architecture
 
+The compiler is ~5,200 lines of dependency-free C99 built with `-Wall -Wextra -fsanitize=address,undefined`:
+
 ```text
 src/
   lexer.h / lexer.c               Single-pass scanner producing zero-copy Span tokens (incl. """...""")
@@ -140,6 +168,14 @@ src/
 ## AI Agent Skill
 
 Install [skill/SKILL.md](skill/SKILL.md) into your agent's skills directory (for Antigravity, `~/.gemini/config/skills/mg/SKILL.md`) so agents know the exact `.mg` grammar, built-ins, and `mg outline` / `mg check --llm` workflow in ~400 tokens.
+
+## Contributing
+
+```bash
+make && make test
+```
+
+`make test` runs the CLI/compiler examples and type-checks the web demos under ASan and UBSan. Looking for a small place to jump in? Check the [`good first issue`](https://github.com/katsyka/mg/labels/good%20first%20issue) list.
 
 ## License
 
