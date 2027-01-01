@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Alpine mint horns -->
+  <path fill="#8fe388" d="M26 21L19 9L14 7L17 18L22 23Z" />
+  <path fill="#8fe388" d="M38 21L45 9L50 7L47 18L42 23Z" />
+  <!-- Geometric mountain goat head, ears & muzzle -->
+  <path fill="#f4f5f6" fill-rule="evenodd" d="M22 21L42 21L55 24L45 31L43 40L37 53L32 58L27 53L21 40L19 31L9 24ZM21 29L27 31L26 34L22 33ZM43 29L37 31L38 34L42 33ZM29 48L32 51L35 48L32 49Z" />
+</svg>
