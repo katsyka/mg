@@ -1,0 +1,47 @@
+{
+  "name": "mountain-goat",
+  "displayName": "Mountain Goat (.mg)",
+  "description": "Syntax highlighting, bracket matching, and snippets for Mountain Goat (.mg).",
+  "version": "1.0.0",
+  "publisher": "katsyka",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/katsyka/mg"
+  },
+  "icon": "icon.png",
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "mg",
+        "aliases": [
+          "Mountain Goat",
+          "mg"
+        ],
+        "extensions": [
+          ".mg"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "mg",
+        "scopeName": "source.mg",
+        "path": "./syntaxes/mg.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "mg",
+        "path": "./snippets/mg.json"
+      }
+    ]
+  }
+}

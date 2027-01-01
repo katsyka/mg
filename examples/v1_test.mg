@@ -2,7 +2,11 @@ beee "v1-test"
 herd "crypto"
 herd "json"
 
-stone Item {
+/*
+  Multiline block comment test
+  covering /* inner text without nesting issue
+*/
+stone Item /* inline */ {
     id: int
     name: text
 }

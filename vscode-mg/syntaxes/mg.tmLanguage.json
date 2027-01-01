@@ -1,0 +1,155 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Mountain Goat",
+  "scopeName": "source.mg",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#declarations" },
+    { "include": "#keywords" },
+    { "include": "#constants" },
+    { "include": "#types" },
+    { "include": "#namespaces" },
+    { "include": "#builtins" },
+    { "include": "#calls" },
+    { "include": "#numbers" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.mg",
+          "begin": "/\\*",
+          "end": "\\*/"
+        },
+        {
+          "name": "comment.line.double-slash.mg",
+          "match": "//.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.triple.mg",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [
+            { "name": "constant.character.escape.mg", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.double.mg",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.mg", "match": "\\\\." }
+          ]
+        },
+        {
+          "name": "string.quoted.single.mg",
+          "begin": "'",
+          "end": "'",
+          "patterns": [
+            { "name": "constant.character.escape.mg", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(fn|peak|valley)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.function.mg" },
+            "2": { "name": "entity.name.function.mg" }
+          }
+        },
+        {
+          "match": "\\b(stone)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.type.mg" },
+            "2": { "name": "entity.name.type.struct.mg" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.mg",
+          "match": "\\b(beee|herd|peak|valley|stone|fn|if|else|for|while|in|break|continue|return)\\b"
+        },
+        {
+          "name": "keyword.operator.logical.mg",
+          "match": "\\b(and|or|not)\\b"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.mg",
+          "match": "\\b(true|false)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.primitive.mg",
+          "match": "\\b(int|float|text|bool)\\b"
+        },
+        {
+          "name": "entity.name.type.mg",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "namespaces": {
+      "patterns": [
+        {
+          "name": "support.module.mg",
+          "match": "\\b(beee|http|cave|crypto|json)(?=\\.)"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.mg",
+          "match": "\\b(print|bleat|input|sniff|read_file|graze|write_file|carve|append_file|stack|push|hoof|sort|ridge|len|str|int|split|contains|replace|count_char|to_base|from_base|convert_base|trim|lower|upper|starts_with|ends_with|index_of|slice|html_esc|now|env|list|list_int|list_float|list_text|list_bool|map|map_int|map_float|map_text|map_bool|has|del|keys|show|html|dom_val|dom_set|dom_html|store_get|store_set|url_path|query_param|go|on|req_path|req_query|req_header|req_cookie)(?=\\s*\\()"
+        }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        {
+          "name": "entity.name.function.call.mg",
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.mg",
+          "match": "\\b[0-9]+\\.[0-9]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.mg",
+          "match": "\\b[0-9]+\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.mg",
+          "match": "->|\\.\\.|==|!=|<=|>=|[+\\-*/%=<>]"
+        }
+      ]
+    }
+  }
+}

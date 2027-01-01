@@ -19,7 +19,7 @@ description: Write, check, and run Mountain Goat (.mg) programs — a compact C9
 ## Core Rules
 - Line 1 MUST be `beee "project-name"`.
 - Imports follow `beee`: `herd "http"`, `herd "cave"`, `herd "crypto"`, `herd "json"`, or `herd "./local.mg"`.
-- Comments: `// ...`. No semicolons. Strings: `"..."`, `'...'`, or multiline `"""..."""`. Newlines allowed inside `(...)` and `[...]`.
+- Comments: `// ...` and `/* ... */`. No semicolons. Strings: `"..."`, `'...'`, or multiline `"""..."""`. Newlines allowed inside `(...)` and `[...]`.
 - Types: `int`, `float`, `text`, `bool`, `[T]` (lists), `map(T)` (`text -> T`), `stone Name { f: T }`.
 - Variables infer type on first assignment (`x = 10`) and reject mismatched reassignment.
 - Operators: `+ - * / %`, `== != < <= > >=`, `and or not`, unary `-`.

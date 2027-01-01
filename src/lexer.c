@@ -79,7 +79,27 @@ static TokenKind match_keyword(const char *s, size_t len) {
 }
 
 Token lexer_next(Lexer *l) {
-    skip_ignored(l);
+    for (;;) {
+        skip_ignored(l);
+        if (peek(l) == '/' && peek_next(l) == '*') {
+            size_t cstart = l->pos;
+            advance(l);
+            advance(l);
+            while (!at_end(l)) {
+                if (peek(l) == '*' && peek_next(l) == '/') {
+                    advance(l);
+                    advance(l);
+                    break;
+                }
+                advance(l);
+            }
+            if (at_end(l) && !(l->pos >= 2 && l->src[l->pos - 2] == '*' && l->src[l->pos - 1] == '/')) {
+                return make_error(cstart, l->pos - cstart, "unterminated block comment — missing closing '*/'");
+            }
+            continue;
+        }
+        break;
+    }
     if (at_end(l)) return make_token(TOK_EOF, l->pos, 0);
 
     size_t start = l->pos;

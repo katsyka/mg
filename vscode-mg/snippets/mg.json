@@ -1,0 +1,79 @@
+{
+  "Project Header": {
+    "prefix": "beee",
+    "body": [
+      "beee \"${1:app}\"",
+      "",
+      "$0"
+    ],
+    "description": "Start a Mountain Goat file"
+  },
+  "Function": {
+    "prefix": "fn",
+    "body": [
+      "fn ${1:name}(${2:x: int}) -> ${3:int} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Shared function"
+  },
+  "Server Peak": {
+    "prefix": "peak",
+    "body": [
+      "peak ${1:save}(${2:body: text}) -> ${3:text} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Server-side C99 endpoint"
+  },
+  "Browser Valley": {
+    "prefix": "valley",
+    "body": [
+      "valley ${1:page}() {",
+      "    $0",
+      "}"
+    ],
+    "description": "Browser-side JS function"
+  },
+  "Stone Struct": {
+    "prefix": "stone",
+    "body": [
+      "stone ${1:Item} {",
+      "    ${2:id}: ${3:int}",
+      "}"
+    ],
+    "description": "Typed struct declaration"
+  },
+  "For Range": {
+    "prefix": "forr",
+    "body": [
+      "for ${1:i} in ${2:0}..${3:10} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Range loop"
+  },
+  "For Each": {
+    "prefix": "forx",
+    "body": [
+      "for ${1:item} in ${2:items} {",
+      "    $0",
+      "}"
+    ],
+    "description": "List iteration loop"
+  },
+  "Web App": {
+    "prefix": "app",
+    "body": [
+      "beee.app(${1:page}, port=${2:7192}, title=\"${3:Mountain Goat}\")"
+    ],
+    "description": "Launch full-stack web server"
+  },
+  "Custom Route": {
+    "prefix": "route",
+    "body": [
+      "beee.route(\"${1:/rss.xml}\", ${2:handler}, ctype=\"${3:text/plain; charset=utf-8}\")"
+    ],
+    "description": "Register custom GET route"
+  }
+}

@@ -40,6 +40,16 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 Reopen your terminal and run `mg examples\hello.mg`.
 
+### VS Code Extension
+
+Syntax highlighting (`.mg`), block/line comment toggling, and snippets:
+
+```bat
+irm https://mg.katsyka.dev/mg.vsix -OutFile mg.vsix; code --install-extension mg.vsix
+```
+
+(On Linux/macOS: `curl -sLO https://mg.katsyka.dev/mg.vsix && code --install-extension mg.vsix`.)
+
 ## Examples
 
 ### 1. Scripts, Arbitrary Base Conversion, and Goat Aliases

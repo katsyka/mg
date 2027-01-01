@@ -115,6 +115,8 @@
 
           <h3 class="subhead">Windows</h3>
           <p>Install GCC once with WinLibs, then run <code>install.ps1</code> to compile <code>mg.exe</code> and add it to your User <code>PATH</code>. Install SQLite if you plan to use <code>herd "cave"</code>.</p>
+          <h3 class="subhead">VS Code Extension</h3>
+          <p>Install syntax highlighting for <code>.mg</code> files, bracket matching, and snippets with <code>code --install-extension mg.vsix</code>.</p>
         </div>
 
         <div class="code-wrap">
@@ -139,6 +141,16 @@ winget install SQLite.SQLite
 git clone https://github.com/katsyka/mg.git
 cd mg
 powershell -ExecutionPolicy Bypass -File install.ps1</code></pre>
+
+          <div class="code-head">
+            <span>vs code extension (.mg)</span>
+            <button class="copy-btn" type="button" data-copy-target="code-install-vscode">copy</button>
+          </div>
+          <pre class="code-block" id="code-install-vscode"><code># Windows PowerShell
+irm https://mg.katsyka.dev/mg.vsix -OutFile mg.vsix; code --install-extension mg.vsix
+
+# Linux / macOS
+curl -sLO https://mg.katsyka.dev/mg.vsix &amp;&amp; code --install-extension mg.vsix</code></pre>
         </div>
       </div>
     </section>
@@ -150,7 +162,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1</code></pre>
 
       <div class="spread">
         <div class="prose">
-          <p>Comments start with <code>//</code> and run to the end of the line. Strings accept <code>"..."</code>, <code>'...'</code>, or triple-quoted multiline <code>"""..."""</code> with standard escapes (<code>\n</code>, <code>\r</code>, <code>\t</code>, <code>\"</code>, <code>\\</code>). Newlines are ignored inside <code>(...)</code> calls and <code>[...]</code> lists.</p>
+          <p>Comments start with <code>//</code> (single-line) or <code>/* ... */</code> (multiline). Strings accept <code>"..."</code>, <code>'...'</code>, or triple-quoted multiline <code>"""..."""</code> with standard escapes (<code>\n</code>, <code>\r</code>, <code>\t</code>, <code>\"</code>, <code>\\</code>). Newlines are ignored inside <code>(...)</code> calls and <code>[...]</code> lists.</p>
           <p>The <code>+</code> operator adds <code>int</code> / <code>float</code> numbers (promoting <code>int + float</code> to <code>float</code>) and concatenates <code>text + text</code>. The <code>%</code> modulo operator is <code>int</code>-only.</p>
 
           <h3 class="subhead">Keywords (19)</h3>
