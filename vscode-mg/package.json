@@ -2,7 +2,7 @@
   "name": "mountain-goat",
   "displayName": "Mountain Goat (.mg)",
   "description": "Syntax highlighting, Run button, live error diagnostics, and snippets for Mountain Goat (.mg).",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "publisher": "katsyka",
   "license": "MIT",
   "repository": {
